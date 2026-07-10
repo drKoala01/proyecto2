@@ -16,7 +16,7 @@ const props = defineProps({
 const emit = defineEmits(['close']);
 
 const form = useForm({
-  cuotas: [],
+  cuota_id: null,
   monto: 0,
   tipo_pago: 'efectivo',
   estado_pago: 'pagado',
@@ -26,15 +26,21 @@ const form = useForm({
 const tienePlan = computed(() => Boolean(props.pedido?.plan_pago));
 
 const cuotasPendientes = computed(() => {
-  return props.pedido?.plan_pago?.cuotas?.filter(
-    cuota => cuota.estado_cuota !== 'pagado'
-  ) || [];
+  return (props.pedido?.plan_pago?.cuotas || []).filter(
+    cuota =>
+      cuota.state !== 'i' &&
+      String(cuota.estado_cuota || '').toLowerCase() !== 'pagado'
+  );
+});
+
+const cuotaSeleccionada = computed(() => {
+  return cuotasPendientes.value.find(
+    cuota => Number(cuota.id) === Number(form.cuota_id)
+  ) || null;
 });
 
 const totalPagado = computed(() => {
-  const pagos = props.pedido?.pagos || [];
-
-  return pagos
+  return (props.pedido?.pagos || [])
     .filter(
       pago =>
         pago.state !== 'i' &&
@@ -48,18 +54,14 @@ const totalPagado = computed(() => {
 
 const saldoPendiente = computed(() => {
   const totalPedido = Number(props.pedido?.total || 0);
-  const saldo = totalPedido - totalPagado.value;
 
-  return Math.max(0, Number(saldo.toFixed(2)));
+  return Math.max(
+    0,
+    Number((totalPedido - totalPagado.value).toFixed(2))
+  );
 });
 
-const tienePagoParcial = computed(() => {
-  return totalPagado.value > 0 && saldoPendiente.value > 0;
-});
-
-const pedidoPagado = computed(() => {
-  return saldoPendiente.value <= 0;
-});
+const pedidoPagado = computed(() => saldoPendiente.value <= 0);
 
 watch(
   () => props.pedido,
@@ -70,8 +72,7 @@ watch(
 
     form.reset();
     form.clearErrors();
-
-    form.cuotas = [];
+    form.cuota_id = null;
     form.monto = saldoPendiente.value;
     form.tipo_pago = 'efectivo';
     form.estado_pago = 'pagado';
@@ -86,7 +87,7 @@ watch(
 watch(
   () => form.tipo_pago,
   tipoPago => {
-    if (tipoPago === 'qr') {
+    if (!tienePlan.value && tipoPago === 'qr') {
       form.monto = saldoPendiente.value;
     }
   }
@@ -109,7 +110,7 @@ function cerrarModal() {
   emit('close');
 }
 
-function validarPagoNormal() {
+function validarPagoDirecto() {
   form.clearErrors();
 
   const monto = Number(form.monto || 0);
@@ -127,7 +128,7 @@ function validarPagoNormal() {
   if (!form.tipo_pago) {
     form.setError(
       'tipo_pago',
-      'Debe seleccionar un tipo de pago.'
+      'Debe seleccionar un método de pago.'
     );
 
     return false;
@@ -151,15 +152,25 @@ function validarPagoNormal() {
     return false;
   }
 
-  /*
-   * La integración QR actual genera el pago utilizando el total
-   * completo del pedido. Para evitar sobrepagos, temporalmente no
-   * permitimos QR cuando ya existe un pago parcial.
-   */
-  if (form.tipo_pago === 'qr' && tienePagoParcial.value) {
+  return true;
+}
+
+function validarPagoCuota() {
+  form.clearErrors();
+
+  if (!form.cuota_id || !cuotaSeleccionada.value) {
+    form.setError(
+      'cuota_id',
+      'Debe seleccionar una cuota pendiente.'
+    );
+
+    return false;
+  }
+
+  if (!form.tipo_pago) {
     form.setError(
       'tipo_pago',
-      'El pago QR parcial todavía no está habilitado. Complete el saldo mediante efectivo, transferencia o tarjeta.'
+      'Debe seleccionar un método de pago.'
     );
 
     return false;
@@ -173,20 +184,28 @@ function submit() {
     return;
   }
 
-  form.clearErrors();
-
   if (tienePlan.value) {
-    if (form.cuotas.length === 0) {
-      form.setError(
-        'cuotas',
-        'Debe seleccionar al menos una cuota pendiente.'
+    if (!validarPagoCuota()) {
+      return;
+    }
+
+    if (form.tipo_pago === 'qr') {
+      form.get(
+        route('planes.cuota.pagarQR', form.cuota_id),
+        {
+          preserveScroll: true,
+          onSuccess: () => cerrarModal(),
+        }
       );
 
       return;
     }
 
     form.post(
-      route('planes.pedido.pagarCuota', props.pedido.id),
+      route(
+        'planes.pedido.pagarCuotaManual',
+        props.pedido.id
+      ),
       {
         preserveScroll: true,
         onSuccess: () => cerrarModal(),
@@ -196,7 +215,7 @@ function submit() {
     return;
   }
 
-  if (!validarPagoNormal()) {
+  if (!validarPagoDirecto()) {
     return;
   }
 
@@ -276,14 +295,8 @@ function submit() {
                   </td>
 
                   <td>{{ detalle.cantidad }}</td>
-
-                  <td>
-                    {{ formatMoney(detalle.precio_venta) }}
-                  </td>
-
-                  <td>
-                    {{ formatMoney(detalle.subtotal) }}
-                  </td>
+                  <td>{{ formatMoney(detalle.precio_venta) }}</td>
+                  <td>{{ formatMoney(detalle.subtotal) }}</td>
                 </tr>
 
                 <tr v-if="!(pedido.detalles || []).length">
@@ -298,42 +311,75 @@ function submit() {
 
               <tfoot>
                 <tr>
-                  <th
-                    colspan="3"
-                    class="text-end"
-                  >
+                  <th colspan="3" class="text-end">
                     Total real:
                   </th>
-
-                  <th>
-                    {{ formatMoney(pedido.total) }}
-                  </th>
+                  <th>{{ formatMoney(pedido.total) }}</th>
                 </tr>
               </tfoot>
             </table>
           </div>
 
           <div v-if="tienePlan">
+            <div class="row mb-3">
+              <div class="col-md-4 mb-2">
+                <label class="form-label fw-bold">
+                  Total del plan
+                </label>
+
+                <input
+                  type="text"
+                  class="form-control"
+                  :value="formatMoney(pedido.plan_pago.total_deuda)"
+                  readonly
+                >
+              </div>
+
+              <div class="col-md-4 mb-2">
+                <label class="form-label fw-bold">
+                  Saldo del plan
+                </label>
+
+                <input
+                  type="text"
+                  class="form-control"
+                  :value="formatMoney(pedido.plan_pago.saldo_pendiente)"
+                  readonly
+                >
+              </div>
+
+              <div class="col-md-4 mb-2">
+                <label class="form-label fw-bold">
+                  Estado del plan
+                </label>
+
+                <input
+                  type="text"
+                  class="form-control"
+                  :value="pedido.plan_pago.estado_plan"
+                  readonly
+                >
+              </div>
+            </div>
+
             <h5 class="mt-3 border-bottom pb-2">
-              Cuotas del plan de pago
+              Seleccione la cuota a pagar
             </h5>
 
             <div class="alert alert-info py-2">
-              Seleccione una cuota pendiente. Se generará un QR de
-              prueba y el monto real aparecerá en el detalle del QR.
+              Cada cuota puede pagarse mediante efectivo,
+              transferencia, tarjeta o QR PagoFácil.
             </div>
 
             <div class="table-responsive">
               <table class="table table-bordered mt-2">
                 <thead class="table-light">
                   <tr>
+                    <th class="text-center">Seleccionar</th>
                     <th>#</th>
-                    <th>Monto real</th>
+                    <th>Monto</th>
                     <th>Vencimiento</th>
                     <th>Estado</th>
-                    <th class="text-center">
-                      Pagar por QR
-                    </th>
                   </tr>
                 </thead>
 
@@ -342,15 +388,29 @@ function submit() {
                     v-for="cuota in pedido.plan_pago.cuotas || []"
                     :key="cuota.id"
                   >
+                    <td class="text-center">
+                      <input
+                        v-if="
+                          cuota.state !== 'i' &&
+                          String(cuota.estado_cuota).toLowerCase() !== 'pagado'
+                        "
+                        v-model="form.cuota_id"
+                        type="radio"
+                        name="cuota_id"
+                        :value="cuota.id"
+                        class="form-check-input"
+                      >
+                    </td>
+
                     <td>{{ cuota.numero_cuota }}</td>
-
                     <td>{{ formatMoney(cuota.monto) }}</td>
-
                     <td>{{ cuota.fecha_vencimiento }}</td>
 
                     <td>
                       <span
-                        v-if="cuota.estado_cuota === 'pagado'"
+                        v-if="
+                          String(cuota.estado_cuota).toLowerCase() === 'pagado'
+                        "
                         class="badge bg-success"
                       >
                         Pagado
@@ -362,16 +422,6 @@ function submit() {
                       >
                         {{ cuota.estado_cuota }}
                       </span>
-                    </td>
-
-                    <td class="text-center">
-                      <input
-                        v-if="cuota.estado_cuota !== 'pagado'"
-                        v-model="form.cuotas"
-                        type="checkbox"
-                        :value="cuota.id"
-                        class="form-check-input"
-                      >
                     </td>
                   </tr>
 
@@ -388,10 +438,78 @@ function submit() {
             </div>
 
             <div
-              v-if="form.errors.cuotas"
-              class="text-danger small"
+              v-if="form.errors.cuota_id"
+              class="text-danger small mb-3"
             >
-              {{ form.errors.cuotas }}
+              {{ form.errors.cuota_id }}
+            </div>
+
+            <div
+              v-if="cuotaSeleccionada"
+              class="alert alert-secondary py-2"
+            >
+              Cuota seleccionada:
+              <strong>#{{ cuotaSeleccionada.numero_cuota }}</strong>
+              — Monto:
+              <strong>{{ formatMoney(cuotaSeleccionada.monto) }}</strong>
+            </div>
+
+            <div class="mb-3">
+              <label class="form-label fw-bold">
+                Método de pago
+              </label>
+
+              <select
+                v-model="form.tipo_pago"
+                class="form-select"
+                :disabled="cuotasPendientes.length === 0"
+                required
+              >
+                <option value="efectivo">Efectivo</option>
+                <option value="transferencia">Transferencia</option>
+                <option value="tarjeta">Tarjeta</option>
+                <option value="qr">QR PagoFácil</option>
+              </select>
+
+              <small
+                v-if="form.tipo_pago === 'qr'"
+                class="text-muted"
+              >
+                El pago se confirmará cuando PagoFácil envíe la
+                notificación correspondiente.
+              </small>
+
+              <small v-else class="text-muted">
+                El pago será confirmado inmediatamente por el usuario
+                autorizado que realiza el registro.
+              </small>
+
+              <div
+                v-if="form.errors.tipo_pago"
+                class="text-danger small mt-1"
+              >
+                {{ form.errors.tipo_pago }}
+              </div>
+            </div>
+
+            <div class="mb-3">
+              <label class="form-label">Observación</label>
+
+              <textarea
+                v-model.trim="form.observacion"
+                class="form-control"
+                rows="2"
+                maxlength="255"
+                placeholder="Referencia, número de transferencia u observación opcional"
+                :disabled="cuotasPendientes.length === 0"
+              ></textarea>
+
+              <div
+                v-if="form.errors.observacion"
+                class="text-danger small mt-1"
+              >
+                {{ form.errors.observacion }}
+              </div>
             </div>
 
             <div
@@ -476,10 +594,7 @@ function submit() {
                 pendiente.
               </small>
 
-              <small
-                v-else
-                class="text-muted"
-              >
+              <small v-else class="text-muted">
                 Puede registrar un pago parcial o pagar todo el saldo
                 pendiente.
               </small>
@@ -494,7 +609,7 @@ function submit() {
 
             <div class="mb-3">
               <label class="form-label">
-                Tipo de pago
+                Método de pago
               </label>
 
               <select
@@ -503,28 +618,10 @@ function submit() {
                 :disabled="pedidoPagado"
                 required
               >
-                <option
-                  value=""
-                  disabled
-                >
-                  Seleccione...
-                </option>
-
-                <option value="efectivo">
-                  Efectivo
-                </option>
-
-                <option value="transferencia">
-                  Transferencia
-                </option>
-
-                <option value="tarjeta">
-                  Tarjeta
-                </option>
-
-                <option value="qr">
-                  QR PagoFácil
-                </option>
+                <option value="efectivo">Efectivo</option>
+                <option value="transferencia">Transferencia</option>
+                <option value="tarjeta">Tarjeta</option>
+                <option value="qr">QR PagoFácil</option>
               </select>
 
               <div
@@ -536,9 +633,7 @@ function submit() {
             </div>
 
             <div class="mb-3">
-              <label class="form-label">
-                Observación
-              </label>
+              <label class="form-label">Observación</label>
 
               <textarea
                 v-model.trim="form.observacion"
@@ -574,7 +669,7 @@ function submit() {
             class="btn btn-success"
             :disabled="
               form.processing ||
-              pedidoPagado ||
+              (!tienePlan && pedidoPagado) ||
               (tienePlan && cuotasPendientes.length === 0)
             "
           >
@@ -583,11 +678,21 @@ function submit() {
               class="spinner-border spinner-border-sm me-1"
             ></span>
 
-            {{
-              tienePlan
-                ? 'Generar QR de cuota'
-                : 'Registrar pago'
-            }}
+            <template v-if="tienePlan">
+              {{
+                form.tipo_pago === 'qr'
+                  ? 'Generar QR de cuota'
+                  : 'Registrar pago de cuota'
+              }}
+            </template>
+
+            <template v-else>
+              {{
+                form.tipo_pago === 'qr'
+                  ? 'Generar QR'
+                  : 'Registrar pago'
+              }}
+            </template>
           </button>
         </div>
       </form>

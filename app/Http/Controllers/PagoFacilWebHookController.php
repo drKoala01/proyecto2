@@ -2,23 +2,44 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Cuota;
 use App\Models\Pago;
 use App\Models\Pedido;
+use App\Services\PlanPagoService;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Validation\ValidationException;
 
 class PagoFacilWebHookController extends Controller
 {
-    public function callback(Request $request)
+    public function __construct(
+        protected PlanPagoService $planPagoService
+    ) {
+    }
+
+    public function callback(Request $request): JsonResponse
     {
         Log::info('Webhook PagoFácil recibido:', $request->all());
 
         $data = $request->all();
-        $pedidoID = $data['PedidoID'] ?? $data['pedidoID'] ?? $data['pedidoId'] ?? $data['paymentNumber'] ?? null;
-        $estado = (int) ($data['Estado'] ?? $data['estado'] ?? $data['status'] ?? 2);
-        $transaccion = $data['TransactionId'] ?? $data['transactionId'] ?? $data['Transaccion'] ?? null;
+        $pedidoID = $data['PedidoID']
+            ?? $data['pedidoID']
+            ?? $data['pedidoId']
+            ?? $data['paymentNumber']
+            ?? null;
+
+        $estado = (int) (
+            $data['Estado']
+            ?? $data['estado']
+            ?? $data['status']
+            ?? 2
+        );
+
+        $transaccion = $data['TransactionId']
+            ?? $data['transactionId']
+            ?? $data['Transaccion']
+            ?? null;
 
         if (!$pedidoID) {
             return response()->json([
@@ -36,12 +57,21 @@ class PagoFacilWebHookController extends Controller
             ]);
         }
 
-        if (preg_match('/P(\d+)-C(\d+)/', $pedidoID, $m)) {
-            return $this->registrarPagoCuota((int) $m[1], (int) $m[2], $transaccion, $pedidoID);
+        if (preg_match('/P(\d+)-C(\d+)/', (string) $pedidoID, $matches)) {
+            return $this->registrarPagoCuota(
+                (int) $matches[1],
+                (int) $matches[2],
+                $transaccion,
+                (string) $pedidoID
+            );
         }
 
-        if (preg_match('/P(\d+)/', $pedidoID, $m)) {
-            return $this->registrarPagoPedido((int) $m[1], $transaccion, $pedidoID);
+        if (preg_match('/P(\d+)/', (string) $pedidoID, $matches)) {
+            return $this->registrarPagoPedido(
+                (int) $matches[1],
+                $transaccion,
+                (string) $pedidoID
+            );
         }
 
         return response()->json([
@@ -51,9 +81,14 @@ class PagoFacilWebHookController extends Controller
         ], 422);
     }
 
-    private function registrarPagoPedido(int $pedidoId, ?string $transaccion, string $pedidoID)
-    {
-        $pedido = Pedido::find($pedidoId);
+    private function registrarPagoPedido(
+        int $pedidoId,
+        ?string $transaccion,
+        string $pedidoID
+    ): JsonResponse {
+        $pedido = Pedido::query()
+            ->where('state', 'a')
+            ->find($pedidoId);
 
         if (!$pedido) {
             return response()->json([
@@ -63,24 +98,38 @@ class PagoFacilWebHookController extends Controller
             ], 404);
         }
 
-        DB::transaction(function () use ($pedido, $transaccion, $pedidoID) {
+        if ($pedido->planPago()->where('state', 'a')->exists()) {
+            return response()->json([
+                'error' => 1,
+                'status' => 0,
+                'message' => 'El pedido tiene un plan activo; debe pagarse una cuota específica.',
+            ], 422);
+        }
+
+        DB::transaction(function () use (
+            $pedido,
+            $transaccion,
+            $pedidoID
+        ): void {
             Pago::firstOrCreate(
                 [
                     'id_pedido' => $pedido->id,
+                    'id_cuota' => null,
                     'tipo_pago' => 'qr',
                     'observacion' => 'PagoFácil ' . $pedidoID,
+                    'state' => 'a',
                 ],
                 [
                     'fecha_pago' => now()->toDateString(),
                     'monto' => $pedido->total,
                     'estado_pago' => 'pagado',
-                    'state' => 'a',
                 ]
             );
 
             $pedido->update([
                 'estado_pedido' => 'pagado',
-                'pagofacil_transaction_id' => $transaccion ?: $pedido->pagofacil_transaction_id,
+                'pagofacil_transaction_id' => $transaccion
+                    ?: $pedido->pagofacil_transaction_id,
             ]);
         });
 
@@ -91,61 +140,29 @@ class PagoFacilWebHookController extends Controller
         ]);
     }
 
-    private function registrarPagoCuota(int $pedidoId, int $cuotaId, ?string $transaccion, string $pedidoID)
-    {
-        $cuota = Cuota::with('planPago.pedido')->find($cuotaId);
-
-        if (!$cuota || !$cuota->planPago || (int) $cuota->planPago->id_pedido !== $pedidoId) {
+    private function registrarPagoCuota(
+        int $pedidoId,
+        int $cuotaId,
+        ?string $transaccion,
+        string $pedidoID
+    ): JsonResponse {
+        try {
+            $this->planPagoService->registrarPagoCuota(
+                $cuotaId,
+                $pedidoId,
+                'qr',
+                'PagoFácil ' . $pedidoID,
+                $transaccion
+            );
+        } catch (ValidationException $exception) {
             return response()->json([
                 'error' => 1,
                 'status' => 0,
-                'message' => "No se encontró la cuota {$cuotaId} para el pedido {$pedidoId}.",
-            ], 404);
+                'message' => collect($exception->errors())
+                    ->flatten()
+                    ->first() ?? 'No fue posible registrar el pago de la cuota.',
+            ], 422);
         }
-
-        DB::transaction(function () use ($cuota, $transaccion, $pedidoID) {
-            $plan = $cuota->planPago;
-            $pedido = $plan->pedido;
-
-            $cuota->update([
-                'estado_cuota' => 'pagado',
-                'fecha_pago' => now()->toDateString(),
-                'pagofacil_transaction_id' => $transaccion ?: $cuota->pagofacil_transaction_id,
-            ]);
-
-            Pago::firstOrCreate(
-                [
-                    'id_pedido' => $pedido->id,
-                    'tipo_pago' => 'qr',
-                    'observacion' => 'PagoFácil ' . $pedidoID,
-                ],
-                [
-                    'fecha_pago' => now()->toDateString(),
-                    'monto' => $cuota->monto,
-                    'estado_pago' => 'pagado',
-                    'state' => 'a',
-                ]
-            );
-
-            $saldo = max(0, $plan->total_deuda - Pago::where('id_pedido', $pedido->id)
-                ->where('state', 'a')
-                ->where('estado_pago', 'pagado')
-                ->sum('monto'));
-
-            $cuotasPendientes = $plan->cuotas()
-                ->where('state', 'a')
-                ->where('estado_cuota', '!=', 'pagado')
-                ->count();
-
-            $plan->update([
-                'saldo_pendiente' => $saldo,
-                'estado_plan' => $cuotasPendientes === 0 ? 'finalizado' : 'en curso',
-            ]);
-
-            $pedido->update([
-                'estado_pedido' => $cuotasPendientes === 0 ? 'pagado' : 'pago parcial',
-            ]);
-        });
 
         return response()->json([
             'error' => 0,

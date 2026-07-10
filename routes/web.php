@@ -42,6 +42,7 @@ Route::middleware('auth')->group(function () {
     Route::post('/pedidos/{pedido}/pagos', [PagoController::class, 'store'])->name('pagos.store');
     Route::post('/pedidos/{pedido}/plan', [PlanPagoController::class, 'guardarPlan'])->name('planes.pedido.store');
     Route::post('/pedidos/{pedido}/pagar-cuotas', [PlanPagoController::class, 'pagarCuota'])->name('planes.pedido.pagarCuota');
+    Route::post('/pedidos/{pedido}/pagar-cuota-manual', [PlanPagoController::class, 'registrarPagoCuotaManual'])->name('planes.pedido.pagarCuotaManual');
     Route::get('/pedidos/{pedido}/pagar-qr', [PlanPagoController::class, 'pagarQR'])->name('planes.pedido.pagarQR');
     Route::get('/cuotas/{cuota}/pagar-qr', [PlanPagoController::class, 'pagarCuota2'])->name('planes.cuota.pagarQR');
 
