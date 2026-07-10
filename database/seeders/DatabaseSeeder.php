@@ -24,6 +24,8 @@ class DatabaseSeeder extends Seeder
             PlanPagoSeeder::class,
             CuotaSeeder::class,
             ContadorSeeder::class,
+            
         ]);
+        $this->call(SincronizarStockSeeder::class);
     }
 }
