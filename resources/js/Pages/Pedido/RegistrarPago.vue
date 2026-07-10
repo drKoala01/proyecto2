@@ -15,64 +15,103 @@ const props = defineProps({
 
 const emit = defineEmits(['close']);
 
+function hoyLocal() {
+  const fecha = new Date();
+  const year = fecha.getFullYear();
+  const month = String(fecha.getMonth() + 1).padStart(2, '0');
+  const day = String(fecha.getDate()).padStart(2, '0');
+
+  return `${year}-${month}-${day}`;
+}
+
 const form = useForm({
   cuota_id: null,
+  fecha_pago: hoyLocal(),
   monto: 0,
   tipo_pago: 'efectivo',
   estado_pago: 'pagado',
   observacion: '',
 });
 
-const tienePlan = computed(() => Boolean(props.pedido?.plan_pago));
+const tienePlan = computed(
+  () => Boolean(props.pedido?.plan_pago),
+);
 
-const cuotasPendientes = computed(() => {
-  return (props.pedido?.plan_pago?.cuotas || []).filter(
+const fechaMinima = computed(
+  () => String(
+    props.pedido?.fecha_pedido || '',
+  ).slice(0, 10),
+);
+
+const fechaMaxima = hoyLocal();
+
+const cuotasPendientes = computed(() =>
+  (props.pedido?.plan_pago?.cuotas || []).filter(
     cuota =>
-      cuota.state !== 'i' &&
-      String(cuota.estado_cuota || '').toLowerCase() !== 'pagado'
-  );
-});
+      cuota.state !== 'i'
+      && String(
+        cuota.estado_cuota || '',
+      ).toLowerCase() !== 'pagado',
+  ),
+);
 
-const cuotaSeleccionada = computed(() => {
-  return cuotasPendientes.value.find(
-    cuota => Number(cuota.id) === Number(form.cuota_id)
-  ) || null;
-});
+const cuotaSeleccionada = computed(
+  () =>
+    cuotasPendientes.value.find(
+      cuota =>
+        Number(cuota.id)
+        === Number(form.cuota_id),
+    ) || null,
+);
 
-const totalPagado = computed(() => {
-  return (props.pedido?.pagos || [])
+const totalPagado = computed(() =>
+  (props.pedido?.pagos || [])
     .filter(
       pago =>
-        pago.state !== 'i' &&
-        String(pago.estado_pago || '').toLowerCase() === 'pagado'
+        pago.state !== 'i'
+        && String(
+          pago.estado_pago || '',
+        ).toLowerCase() === 'pagado',
     )
     .reduce(
-      (total, pago) => total + Number(pago.monto || 0),
-      0
-    );
-});
+      (total, pago) =>
+        total + Number(pago.monto || 0),
+      0,
+    ),
+);
 
 const saldoPendiente = computed(() => {
-  const totalPedido = Number(props.pedido?.total || 0);
+  const totalPedido = Number(
+    props.pedido?.total || 0,
+  );
 
   return Math.max(
     0,
-    Number((totalPedido - totalPagado.value).toFixed(2))
+    Number(
+      (
+        totalPedido - totalPagado.value
+      ).toFixed(2),
+    ),
   );
 });
 
-const pedidoPagado = computed(() => saldoPendiente.value <= 0);
+const pedidoPagado = computed(
+  () => saldoPendiente.value <= 0,
+);
+
+const erroresFormulario = computed(() =>
+  [...new Set(Object.values(form.errors || {}))],
+);
 
 watch(
   () => props.pedido,
   pedido => {
-    if (!pedido) {
-      return;
-    }
+    if (!pedido) return;
 
     form.reset();
     form.clearErrors();
     form.cuota_id = null;
+    form.fecha_pago = hoyLocal();
     form.monto = saldoPendiente.value;
     form.tipo_pago = 'efectivo';
     form.estado_pago = 'pagado';
@@ -81,16 +120,30 @@ watch(
   {
     immediate: true,
     deep: true,
-  }
+  },
 );
 
 watch(
   () => form.tipo_pago,
   tipoPago => {
-    if (!tienePlan.value && tipoPago === 'qr') {
+    if (
+      !tienePlan.value
+      && tipoPago === 'qr'
+    ) {
       form.monto = saldoPendiente.value;
     }
-  }
+  },
+);
+
+watch(
+  () => form.cuota_id,
+  () => {
+    if (cuotaSeleccionada.value) {
+      form.monto = Number(
+        cuotaSeleccionada.value.monto || 0,
+      );
+    }
+  },
 );
 
 function formatMoney(value) {
@@ -102,53 +155,125 @@ function formatMoney(value) {
 }
 
 function cerrarModal() {
-  if (form.processing) {
-    return;
-  }
+  if (form.processing) return;
 
   form.clearErrors();
   emit('close');
 }
 
+function tieneMasDeDosDecimales(value) {
+  return Math.abs(
+    value * 100 - Math.round(value * 100),
+  ) > 1e-8;
+}
+
+function validarFecha() {
+  if (!form.fecha_pago) {
+    form.setError(
+      'fecha_pago',
+      'Debe ingresar la fecha del pago.',
+    );
+    return false;
+  }
+
+  if (form.fecha_pago > hoyLocal()) {
+    form.setError(
+      'fecha_pago',
+      'La fecha del pago no puede ser posterior a hoy.',
+    );
+    return false;
+  }
+
+  if (
+    fechaMinima.value
+    && form.fecha_pago < fechaMinima.value
+  ) {
+    form.setError(
+      'fecha_pago',
+      'La fecha del pago no puede ser anterior a la fecha del pedido.',
+    );
+    return false;
+  }
+
+  return true;
+}
+
+function validarObservacion() {
+  if (
+    form.observacion
+    && form.observacion.trim().length > 255
+  ) {
+    form.setError(
+      'observacion',
+      'La observación no puede superar los 255 caracteres.',
+    );
+    return false;
+  }
+
+  return true;
+}
+
 function validarPagoDirecto() {
   form.clearErrors();
 
-  const monto = Number(form.monto || 0);
-  const saldo = Number(saldoPendiente.value || 0);
+  const monto = Number(form.monto);
+  const saldo = Number(saldoPendiente.value);
+
+  if (!validarFecha()) return false;
+  if (!validarObservacion()) return false;
 
   if (pedidoPagado.value) {
     form.setError(
       'monto',
-      'El pedido ya se encuentra completamente pagado.'
+      'El pedido ya se encuentra completamente pagado.',
     );
-
     return false;
   }
 
-  if (!form.tipo_pago) {
+  if (
+    ![
+      'efectivo',
+      'transferencia',
+      'tarjeta',
+      'qr',
+    ].includes(form.tipo_pago)
+  ) {
     form.setError(
       'tipo_pago',
-      'Debe seleccionar un método de pago.'
+      'Debe seleccionar un método de pago válido.',
     );
-
     return false;
   }
 
   if (!Number.isFinite(monto) || monto <= 0) {
     form.setError(
       'monto',
-      'El monto debe ser mayor a cero.'
+      'El monto debe ser mayor a cero.',
     );
+    return false;
+  }
 
+  if (monto > 99999999.99) {
+    form.setError(
+      'monto',
+      'El monto supera el máximo permitido.',
+    );
+    return false;
+  }
+
+  if (tieneMasDeDosDecimales(monto)) {
+    form.setError(
+      'monto',
+      'El monto puede tener como máximo 2 decimales.',
+    );
     return false;
   }
 
   if (monto > saldo) {
     form.setError(
       'monto',
-      `El monto no puede superar el saldo pendiente de ${formatMoney(saldo)}.`
+      `El monto no puede superar el saldo pendiente de ${formatMoney(saldo)}.`,
     );
-
     return false;
   }
 
@@ -158,21 +283,32 @@ function validarPagoDirecto() {
 function validarPagoCuota() {
   form.clearErrors();
 
-  if (!form.cuota_id || !cuotaSeleccionada.value) {
+  if (!validarFecha()) return false;
+  if (!validarObservacion()) return false;
+
+  if (
+    !form.cuota_id
+    || !cuotaSeleccionada.value
+  ) {
     form.setError(
       'cuota_id',
-      'Debe seleccionar una cuota pendiente.'
+      'Debe seleccionar una cuota pendiente.',
     );
-
     return false;
   }
 
-  if (!form.tipo_pago) {
+  if (
+    ![
+      'efectivo',
+      'transferencia',
+      'tarjeta',
+      'qr',
+    ].includes(form.tipo_pago)
+  ) {
     form.setError(
       'tipo_pago',
-      'Debe seleccionar un método de pago.'
+      'Debe seleccionar un método de pago válido.',
     );
-
     return false;
   }
 
@@ -180,22 +316,35 @@ function validarPagoCuota() {
 }
 
 function submit() {
-  if (!props.pedido || form.processing) {
-    return;
-  }
+  if (!props.pedido || form.processing) return;
+
+  const payload = data => ({
+    cuota_id: data.cuota_id,
+    fecha_pago: data.fecha_pago,
+    monto: Number(data.monto),
+    tipo_pago: data.tipo_pago,
+    estado_pago: 'pagado',
+    observacion:
+      typeof data.observacion === 'string'
+        ? data.observacion.trim()
+        : data.observacion,
+  });
+
+  form.transform(payload);
 
   if (tienePlan.value) {
-    if (!validarPagoCuota()) {
-      return;
-    }
+    if (!validarPagoCuota()) return;
 
     if (form.tipo_pago === 'qr') {
       form.get(
-        route('planes.cuota.pagarQR', form.cuota_id),
+        route(
+          'planes.cuota.pagarQR',
+          form.cuota_id,
+        ),
         {
           preserveScroll: true,
           onSuccess: () => cerrarModal(),
-        }
+        },
       );
 
       return;
@@ -204,28 +353,29 @@ function submit() {
     form.post(
       route(
         'planes.pedido.pagarCuotaManual',
-        props.pedido.id
+        props.pedido.id,
       ),
       {
         preserveScroll: true,
         onSuccess: () => cerrarModal(),
-      }
+      },
     );
 
     return;
   }
 
-  if (!validarPagoDirecto()) {
-    return;
-  }
+  if (!validarPagoDirecto()) return;
 
   if (form.tipo_pago === 'qr') {
     form.get(
-      route('planes.pedido.pagarQR', props.pedido.id),
+      route(
+        'planes.pedido.pagarQR',
+        props.pedido.id,
+      ),
       {
         preserveScroll: true,
         onSuccess: () => cerrarModal(),
-      }
+      },
     );
 
     return;
@@ -236,7 +386,7 @@ function submit() {
     {
       preserveScroll: true,
       onSuccess: () => cerrarModal(),
-    }
+    },
   );
 }
 </script>
@@ -245,12 +395,12 @@ function submit() {
   <div
     v-if="show && pedido"
     class="modal-mask"
+    role="dialog"
+    aria-modal="true"
     @click.self="cerrarModal"
   >
     <div class="modal-container">
-      <div
-        class="modal-header bg-success text-white p-3 rounded-top d-flex justify-content-between align-items-center"
-      >
+      <div class="modal-header bg-success text-white p-3 rounded-top d-flex justify-content-between align-items-center">
         <h5 class="modal-title m-0">
           Registrar pago – Pedido #{{ pedido.id }}
         </h5>
@@ -269,7 +419,27 @@ function submit() {
           class="modal-body p-4 overflow-auto"
           style="max-height: 72vh;"
         >
-          <h6 class="fw-bold">Detalle del pedido:</h6>
+          <div
+            v-if="erroresFormulario.length"
+            class="alert alert-danger"
+          >
+            <strong>
+              Corrija los siguientes datos:
+            </strong>
+
+            <ul class="mb-0 mt-2">
+              <li
+                v-for="error in erroresFormulario"
+                :key="error"
+              >
+                {{ error }}
+              </li>
+            </ul>
+          </div>
+
+          <h6 class="fw-bold">
+            Detalle del pedido:
+          </h6>
 
           <div class="table-responsive mb-4">
             <table class="table table-bordered table-sm mb-0">
@@ -289,17 +459,22 @@ function submit() {
                 >
                   <td>
                     {{
-                      detalle.producto?.nombre ||
-                      `Producto #${detalle.id_producto}`
+                      detalle.producto?.nombre
+                      || `Producto #${detalle.id_producto}`
                     }}
                   </td>
-
                   <td>{{ detalle.cantidad }}</td>
-                  <td>{{ formatMoney(detalle.precio_venta) }}</td>
-                  <td>{{ formatMoney(detalle.subtotal) }}</td>
+                  <td>
+                    {{ formatMoney(detalle.precio_venta) }}
+                  </td>
+                  <td>
+                    {{ formatMoney(detalle.subtotal) }}
+                  </td>
                 </tr>
 
-                <tr v-if="!(pedido.detalles || []).length">
+                <tr
+                  v-if="!(pedido.detalles || []).length"
+                >
                   <td
                     colspan="4"
                     class="text-center text-muted"
@@ -320,6 +495,38 @@ function submit() {
             </table>
           </div>
 
+          <div class="mb-3">
+            <label
+              for="fecha_pago"
+              class="form-label fw-bold"
+            >
+              Fecha del pago
+              <span class="text-danger">*</span>
+            </label>
+
+            <input
+              id="fecha_pago"
+              v-model="form.fecha_pago"
+              type="date"
+              class="form-control"
+              :class="{
+                'is-invalid':
+                  form.errors.fecha_pago,
+              }"
+              :min="fechaMinima"
+              :max="fechaMaxima"
+              :disabled="form.processing"
+              required
+            />
+
+            <div
+              v-if="form.errors.fecha_pago"
+              class="invalid-feedback d-block"
+            >
+              {{ form.errors.fecha_pago }}
+            </div>
+          </div>
+
           <div v-if="tienePlan">
             <div class="row mb-3">
               <div class="col-md-4 mb-2">
@@ -330,9 +537,13 @@ function submit() {
                 <input
                   type="text"
                   class="form-control"
-                  :value="formatMoney(pedido.plan_pago.total_deuda)"
+                  :value="
+                    formatMoney(
+                      pedido.plan_pago.total_deuda,
+                    )
+                  "
                   readonly
-                >
+                />
               </div>
 
               <div class="col-md-4 mb-2">
@@ -343,9 +554,13 @@ function submit() {
                 <input
                   type="text"
                   class="form-control"
-                  :value="formatMoney(pedido.plan_pago.saldo_pendiente)"
+                  :value="
+                    formatMoney(
+                      pedido.plan_pago.saldo_pendiente,
+                    )
+                  "
                   readonly
-                >
+                />
               </div>
 
               <div class="col-md-4 mb-2">
@@ -358,7 +573,7 @@ function submit() {
                   class="form-control"
                   :value="pedido.plan_pago.estado_plan"
                   readonly
-                >
+                />
               </div>
             </div>
 
@@ -375,7 +590,9 @@ function submit() {
               <table class="table table-bordered mt-2">
                 <thead class="table-light">
                   <tr>
-                    <th class="text-center">Seleccionar</th>
+                    <th class="text-center">
+                      Seleccionar
+                    </th>
                     <th>#</th>
                     <th>Monto</th>
                     <th>Vencimiento</th>
@@ -385,31 +602,40 @@ function submit() {
 
                 <tbody>
                   <tr
-                    v-for="cuota in pedido.plan_pago.cuotas || []"
+                    v-for="
+                      cuota in
+                      pedido.plan_pago.cuotas || []
+                    "
                     :key="cuota.id"
                   >
                     <td class="text-center">
                       <input
                         v-if="
-                          cuota.state !== 'i' &&
-                          String(cuota.estado_cuota).toLowerCase() !== 'pagado'
+                          cuota.state !== 'i'
+                          && String(
+                            cuota.estado_cuota,
+                          ).toLowerCase() !== 'pagado'
                         "
                         v-model="form.cuota_id"
                         type="radio"
                         name="cuota_id"
                         :value="cuota.id"
                         class="form-check-input"
-                      >
+                        :disabled="form.processing"
+                      />
                     </td>
 
                     <td>{{ cuota.numero_cuota }}</td>
-                    <td>{{ formatMoney(cuota.monto) }}</td>
+                    <td>
+                      {{ formatMoney(cuota.monto) }}
+                    </td>
                     <td>{{ cuota.fecha_vencimiento }}</td>
-
                     <td>
                       <span
                         v-if="
-                          String(cuota.estado_cuota).toLowerCase() === 'pagado'
+                          String(
+                            cuota.estado_cuota,
+                          ).toLowerCase() === 'pagado'
                         "
                         class="badge bg-success"
                       >
@@ -425,7 +651,11 @@ function submit() {
                     </td>
                   </tr>
 
-                  <tr v-if="!pedido.plan_pago.cuotas?.length">
+                  <tr
+                    v-if="
+                      !pedido.plan_pago.cuotas?.length
+                    "
+                  >
                     <td
                       colspan="5"
                       class="text-center text-muted"
@@ -449,66 +679,56 @@ function submit() {
               class="alert alert-secondary py-2"
             >
               Cuota seleccionada:
-              <strong>#{{ cuotaSeleccionada.numero_cuota }}</strong>
+              <strong>
+                #{{ cuotaSeleccionada.numero_cuota }}
+              </strong>
               — Monto:
-              <strong>{{ formatMoney(cuotaSeleccionada.monto) }}</strong>
+              <strong>
+                {{ formatMoney(cuotaSeleccionada.monto) }}
+              </strong>
             </div>
 
             <div class="mb-3">
-              <label class="form-label fw-bold">
+              <label
+                for="metodo_pago_cuota"
+                class="form-label fw-bold"
+              >
                 Método de pago
               </label>
 
               <select
+                id="metodo_pago_cuota"
                 v-model="form.tipo_pago"
                 class="form-select"
-                :disabled="cuotasPendientes.length === 0"
+                :class="{
+                  'is-invalid':
+                    form.errors.tipo_pago,
+                }"
+                :disabled="
+                  form.processing
+                  || cuotasPendientes.length === 0
+                "
                 required
               >
-                <option value="efectivo">Efectivo</option>
-                <option value="transferencia">Transferencia</option>
-                <option value="tarjeta">Tarjeta</option>
-                <option value="qr">QR PagoFácil</option>
+                <option value="efectivo">
+                  Efectivo
+                </option>
+                <option value="transferencia">
+                  Transferencia
+                </option>
+                <option value="tarjeta">
+                  Tarjeta
+                </option>
+                <option value="qr">
+                  QR PagoFácil
+                </option>
               </select>
-
-              <small
-                v-if="form.tipo_pago === 'qr'"
-                class="text-muted"
-              >
-                El pago se confirmará cuando PagoFácil envíe la
-                notificación correspondiente.
-              </small>
-
-              <small v-else class="text-muted">
-                El pago será confirmado inmediatamente por el usuario
-                autorizado que realiza el registro.
-              </small>
 
               <div
                 v-if="form.errors.tipo_pago"
-                class="text-danger small mt-1"
+                class="invalid-feedback d-block"
               >
                 {{ form.errors.tipo_pago }}
-              </div>
-            </div>
-
-            <div class="mb-3">
-              <label class="form-label">Observación</label>
-
-              <textarea
-                v-model.trim="form.observacion"
-                class="form-control"
-                rows="2"
-                maxlength="255"
-                placeholder="Referencia, número de transferencia u observación opcional"
-                :disabled="cuotasPendientes.length === 0"
-              ></textarea>
-
-              <div
-                v-if="form.errors.observacion"
-                class="text-danger small mt-1"
-              >
-                {{ form.errors.observacion }}
               </div>
             </div>
 
@@ -532,7 +752,7 @@ function submit() {
                   class="form-control"
                   :value="formatMoney(pedido.total)"
                   readonly
-                >
+                />
               </div>
 
               <div class="col-md-4 mb-2">
@@ -545,7 +765,7 @@ function submit() {
                   class="form-control"
                   :value="formatMoney(totalPagado)"
                   readonly
-                >
+                />
               </div>
 
               <div class="col-md-4 mb-2">
@@ -558,7 +778,7 @@ function submit() {
                   class="form-control"
                   :value="formatMoney(saldoPendiente)"
                   readonly
-                >
+                />
               </div>
             </div>
 
@@ -570,86 +790,147 @@ function submit() {
             </div>
 
             <div class="mb-3">
-              <label class="form-label">
+              <label
+                for="monto_pago"
+                class="form-label"
+              >
                 Monto real a pagar
+                <span class="text-danger">*</span>
               </label>
 
               <input
+                id="monto_pago"
                 v-model.number="form.monto"
                 type="number"
                 class="form-control"
+                :class="{
+                  'is-invalid':
+                    form.errors.monto,
+                }"
                 step="0.01"
                 min="0.01"
-                :max="saldoPendiente"
-                :readonly="form.tipo_pago === 'qr' || pedidoPagado"
-                :disabled="pedidoPagado"
+                max="99999999.99"
+                :readonly="
+                  form.tipo_pago === 'qr'
+                  || pedidoPagado
+                "
+                :disabled="
+                  form.processing
+                  || pedidoPagado
+                "
                 required
-              >
+              />
 
               <small
                 v-if="form.tipo_pago === 'qr'"
                 class="text-muted"
               >
-                Para pagos QR se utilizará automáticamente el saldo
-                pendiente.
+                Para pagos QR se utilizará automáticamente
+                el saldo pendiente.
               </small>
 
               <small v-else class="text-muted">
-                Puede registrar un pago parcial o pagar todo el saldo
-                pendiente.
+                Puede registrar un pago parcial o pagar todo
+                el saldo pendiente.
               </small>
 
               <div
                 v-if="form.errors.monto"
-                class="text-danger small mt-1"
+                class="invalid-feedback d-block"
               >
                 {{ form.errors.monto }}
               </div>
             </div>
 
             <div class="mb-3">
-              <label class="form-label">
+              <label
+                for="metodo_pago"
+                class="form-label"
+              >
                 Método de pago
+                <span class="text-danger">*</span>
               </label>
 
               <select
+                id="metodo_pago"
                 v-model="form.tipo_pago"
                 class="form-select"
-                :disabled="pedidoPagado"
+                :class="{
+                  'is-invalid':
+                    form.errors.tipo_pago,
+                }"
+                :disabled="
+                  form.processing
+                  || pedidoPagado
+                "
                 required
               >
-                <option value="efectivo">Efectivo</option>
-                <option value="transferencia">Transferencia</option>
-                <option value="tarjeta">Tarjeta</option>
-                <option value="qr">QR PagoFácil</option>
+                <option value="efectivo">
+                  Efectivo
+                </option>
+                <option value="transferencia">
+                  Transferencia
+                </option>
+                <option value="tarjeta">
+                  Tarjeta
+                </option>
+                <option value="qr">
+                  QR PagoFácil
+                </option>
               </select>
 
               <div
                 v-if="form.errors.tipo_pago"
-                class="text-danger small mt-1"
+                class="invalid-feedback d-block"
               >
                 {{ form.errors.tipo_pago }}
               </div>
             </div>
+          </div>
 
-            <div class="mb-3">
-              <label class="form-label">Observación</label>
+          <div class="mb-3">
+            <label
+              for="observacion_pago"
+              class="form-label"
+            >
+              Observación
+            </label>
 
-              <textarea
-                v-model.trim="form.observacion"
-                class="form-control"
-                rows="2"
-                maxlength="255"
-                placeholder="Observación opcional"
-                :disabled="pedidoPagado"
-              ></textarea>
+            <textarea
+              id="observacion_pago"
+              v-model="form.observacion"
+              class="form-control"
+              :class="{
+                'is-invalid':
+                  form.errors.observacion,
+              }"
+              rows="2"
+              maxlength="255"
+              placeholder="Referencia, número de transferencia u observación opcional"
+              :disabled="
+                form.processing
+                || (
+                  tienePlan
+                  && cuotasPendientes.length === 0
+                )
+                || (
+                  !tienePlan
+                  && pedidoPagado
+                )
+              "
+            ></textarea>
 
+            <div class="d-flex justify-content-between">
               <div
                 v-if="form.errors.observacion"
-                class="text-danger small mt-1"
+                class="invalid-feedback d-block"
               >
                 {{ form.errors.observacion }}
               </div>
+
+              <small class="text-muted ml-auto">
+                {{ form.observacion.length }}/255
+              </small>
             </div>
           </div>
         </div>
@@ -668,9 +949,12 @@ function submit() {
             type="submit"
             class="btn btn-success"
             :disabled="
-              form.processing ||
-              (!tienePlan && pedidoPagado) ||
-              (tienePlan && cuotasPendientes.length === 0)
+              form.processing
+              || (!tienePlan && pedidoPagado)
+              || (
+                tienePlan
+                && cuotasPendientes.length === 0
+              )
             "
           >
             <span
@@ -704,11 +988,8 @@ function submit() {
 .modal-mask {
   position: fixed;
   z-index: 9999;
+  inset: 0;
   background: rgba(0, 0, 0, 0.5);
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
   display: flex;
   align-items: center;
   justify-content: center;
