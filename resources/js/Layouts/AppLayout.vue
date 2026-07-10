@@ -2,10 +2,10 @@
 import { Link, useForm, usePage, router } from '@inertiajs/vue3';
 import { computed, onMounted, ref, watch, nextTick } from 'vue';
 import ControlSidebar from '../Components/ControlSidebar.vue';
+import Footer from '../Components/Footer.vue';
 
 const page = usePage();
 const user = computed(() => page.props.auth.user);
-const num = computed(() => page.props.num || 0);
 const flashSuccess = computed(() => page.props.flash?.success);
 const errors = computed(() => page.props.errors || {});
 const hasErrors = computed(() => Object.keys(errors.value).length > 0);
@@ -346,11 +346,7 @@ const logout = () => {
       </section>
     </div>
 
-    <footer class="main-footer">
-      <strong>Copyright &copy; 2026 Distribuidora Carla.</strong>
-      Todos los derechos reservados.
-      <div class="float-right d-none d-sm-inline-block">Visitas: <strong>{{ num }}</strong></div>
-    </footer>
+    <Footer />
 
     <ControlSidebar />
   </div>

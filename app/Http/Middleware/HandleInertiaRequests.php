@@ -34,6 +34,18 @@ class HandleInertiaRequests extends Middleware
                 ->get();
         }
 
+        $contadorPagina = [
+            'clave' => $request->attributes->get('contador.clave'),
+            'nombre' => $request->attributes->get(
+                'contador.nombre',
+                'Página actual'
+            ),
+            'visitas' => (int) $request->attributes->get(
+                'contador.visitas',
+                0
+            ),
+        ];
+
         return array_merge(parent::share($request), [
             'auth' => [
                 'user' => $usuario,
@@ -48,7 +60,12 @@ class HandleInertiaRequests extends Middleware
                     ])
                     ->all(),
             ],
-            'visitas' => $request->session()->get('visitas', 0),
+            'contadorPagina' => $contadorPagina,
+
+            /* Compatibilidad con las vistas y controladores anteriores. */
+            'num' => $contadorPagina['visitas'],
+            'visitas' => $contadorPagina['visitas'],
+
             'assetUrl' => asset('/'),
             'flash' => [
                 'success' => fn () => $request->session()->get('success'),

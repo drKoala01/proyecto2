@@ -1,12 +1,22 @@
 <script setup>
 import AuthLayout from '@/Layouts/AuthLayout.vue';
-import { Head, Link } from '@inertiajs/vue3';
+import { computed } from 'vue';
+import { Head, Link, usePage } from '@inertiajs/vue3';
 
 const categorias = [
   { title: 'Abarrotes', desc: 'Productos de alta rotación para tiendas y mercados.', icon: 'fa fa-shopping-basket' },
   { title: 'Limpieza', desc: 'Artículos para el hogar, negocios y consumo diario.', icon: 'fa fa-spray-can' },
   { title: 'Snacks y bebidas', desc: 'Variedad para puntos de venta minoristas.', icon: 'fa fa-box-open' },
 ];
+
+const page = usePage();
+
+const contadorPagina = computed(() => (
+  page.props.contadorPagina || {
+    nombre: 'Página principal',
+    visitas: 0,
+  }
+));
 
 const procesos = [
   'Gestión de productos, compras e inventario en tiempo real.',
@@ -136,7 +146,17 @@ const procesos = [
             </div>
           </div>
           <hr class="border-secondary mt-4">
-          <div class="text-center text-white-50 small">&copy; 2026 Distribuidora Carla. Todos los derechos reservados.</div>
+          <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 text-white-50 small">
+            <span>
+              &copy; 2026 Distribuidora Carla. Todos los derechos reservados.
+            </span>
+            <span>
+              <i class="fas fa-eye me-1"></i>
+              {{ contadorPagina.nombre }}:
+              <strong>{{ contadorPagina.visitas }}</strong>
+              visitas
+            </span>
+          </div>
         </div>
       </footer>
     </div>

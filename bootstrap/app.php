@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\ContarVisitaPagina;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\VerificarPermiso;
 use Illuminate\Foundation\Application;
@@ -17,6 +18,7 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->web([
+            ContarVisitaPagina::class,
             HandleInertiaRequests::class,
         ]);
 

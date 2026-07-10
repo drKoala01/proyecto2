@@ -200,7 +200,7 @@ h6,
 .login-section {
     background-color: var(--light-bg);
     padding: 80px 0;
-    min-height: 100vh;
+    min-height: calc(100vh - 58px);
     display: flex;
     align-items: center;
 }
