@@ -36,9 +36,21 @@ function getValue(item, path) {
 
 function formatValue(item, col) {
   const value = getValue(item, col.key);
-  if (col.format === 'money') return `Bs ${Number(value || 0).toFixed(2)}`;
-  if (col.format === 'date') return value || '—';
-  return value || '—';
+
+  const isEmpty =
+    value === null ||
+    value === undefined ||
+    value === '';
+
+  if (col.format === 'money') {
+    return `Bs ${Number(isEmpty ? 0 : value).toFixed(2)}`;
+  }
+
+  if (col.format === 'date') {
+    return isEmpty ? '—' : value;
+  }
+
+  return isEmpty ? '—' : value;
 }
 
 function defaultForm() {
