@@ -13,6 +13,10 @@ const props = defineProps({
   fields: { type: Array, default: () => [] },
   options: { type: Object, default: () => ({}) },
   itemLabel: { type: String, default: 'registro' },
+  canEditItem: { type: Function, default: null },
+  canDeleteItem: { type: Function, default: null },
+  editDisabledReason: { type: Function, default: null },
+  deleteDisabledReason: { type: Function, default: null },
 });
 
 const page = usePage();
@@ -30,9 +34,17 @@ const showAdd = ref(false);
 const showEdit = ref(null);
 const showDelete = ref(null);
 const deleteProcessing = ref(false);
+const deleteError = ref('');
+
+function resolve(value, form, mode, item = null) {
+  return typeof value === 'function'
+    ? value(form, mode, item)
+    : value;
+}
 
 function defaultValue(field) {
-  return field.default !== undefined ? field.default : '';
+  const value = resolve(field.default, null, 'default');
+  return value !== undefined ? value : '';
 }
 
 function initialData() {
@@ -60,17 +72,18 @@ function getValue(item, path) {
 
 function formatValue(item, column) {
   const value = getValue(item, column.key);
-  const empty =
-    value === null ||
-    value === undefined ||
-    value === '';
+  const empty = value === null || value === undefined || value === '';
+
+  if (typeof column.format === 'function') {
+    return column.format(value, item);
+  }
 
   if (column.format === 'money') {
     return `Bs ${Number(empty ? 0 : value).toFixed(2)}`;
   }
 
   if (column.format === 'date') {
-    return empty ? '—' : value;
+    return empty ? '—' : String(value).slice(0, 10);
   }
 
   return empty ? '—' : value;
@@ -78,11 +91,30 @@ function formatValue(item, column) {
 
 function fillForm(form, data = {}) {
   props.fields.forEach(field => {
-    form[field.key] =
-      data[field.key] ?? defaultValue(field);
+    form[field.key] = data[field.key] ?? defaultValue(field);
   });
 
   form.clearErrors();
+}
+
+function itemCanEdit(item) {
+  return props.canEditItem ? Boolean(props.canEditItem(item)) : true;
+}
+
+function itemCanDelete(item) {
+  return props.canDeleteItem ? Boolean(props.canDeleteItem(item)) : true;
+}
+
+function editReason(item) {
+  return props.editDisabledReason
+    ? props.editDisabledReason(item)
+    : 'Este registro no puede modificarse.';
+}
+
+function deleteReason(item) {
+  return props.deleteDisabledReason
+    ? props.deleteDisabledReason(item)
+    : 'Este registro no puede eliminarse.';
 }
 
 function openAdd() {
@@ -98,6 +130,8 @@ function closeAdd() {
 }
 
 function openEdit(item) {
+  if (!itemCanEdit(item)) return;
+
   fillForm(editForm, item);
   showEdit.value = item;
 }
@@ -107,6 +141,12 @@ function closeEdit() {
 
   showEdit.value = null;
   editForm.clearErrors();
+}
+
+function requestDelete(item) {
+  if (!itemCanDelete(item)) return;
+  deleteError.value = '';
+  showDelete.value = item;
 }
 
 function normalizePayload(data) {
@@ -119,7 +159,7 @@ function normalizePayload(data) {
       value = value.trim();
     }
 
-    if (value === '' && !field.required) {
+    if (value === '' && !resolve(field.required, data, 'submit')) {
       value = null;
     }
 
@@ -149,10 +189,7 @@ function update() {
   editForm
     .transform(normalizePayload)
     .put(
-      route(
-        `${props.routeName}.update`,
-        showEdit.value.id,
-      ),
+      route(`${props.routeName}.update`, showEdit.value.id),
       {
         preserveScroll: true,
         onSuccess: () => {
@@ -169,14 +206,15 @@ function destroyItem() {
   deleteProcessing.value = true;
 
   router.delete(
-    route(
-      `${props.routeName}.destroy`,
-      showDelete.value.id,
-    ),
+    route(`${props.routeName}.destroy`, showDelete.value.id),
     {
       preserveScroll: true,
       onSuccess: () => {
         showDelete.value = null;
+        deleteError.value = '';
+      },
+      onError: errors => {
+        deleteError.value = [...new Set(Object.values(errors || {}))].join(' ');
       },
       onFinish: () => {
         deleteProcessing.value = false;
@@ -186,9 +224,56 @@ function destroyItem() {
 }
 
 function fieldClass(form, field) {
-  return {
-    'is-invalid': Boolean(form.errors[field.key]),
-  };
+  return { 'is-invalid': Boolean(form.errors[field.key]) };
+}
+
+function isFieldRequired(field, form, mode) {
+  return Boolean(resolve(field.required, form, mode, showEdit.value));
+}
+
+function isFieldDisabled(field, form, mode) {
+  if (form.processing) return true;
+
+  if (mode === 'create' && resolve(field.disabledOnCreate, form, mode)) {
+    return true;
+  }
+
+  if (mode === 'edit' && resolve(field.disabledOnEdit, form, mode, showEdit.value)) {
+    return true;
+  }
+
+  return Boolean(resolve(field.disabled, form, mode, showEdit.value));
+}
+
+function fieldAttribute(field, attribute, form, mode) {
+  return resolve(field[attribute], form, mode, showEdit.value);
+}
+
+function fieldHelp(field, form, mode) {
+  return resolve(field.help, form, mode, showEdit.value);
+}
+
+function fieldOptions(field, form, mode) {
+  const items = props.options[field.optionsKey] || [];
+
+  if (!field.optionFilter) return items;
+
+  return items.filter(option =>
+    field.optionFilter(option, form, mode, showEdit.value),
+  );
+}
+
+function optionValue(field, option) {
+  return getValue(option, field.optionValue || 'id');
+}
+
+function optionText(field, option) {
+  return getValue(option, field.optionLabel || 'nombre')
+    || `#${option.id}`;
+}
+
+function uniqueErrors(form) {
+  return [...new Set(Object.values(form.errors || {}))];
 }
 </script>
 
@@ -197,7 +282,7 @@ function fieldClass(form, field) {
     <section v-if="canRead" class="content">
       <div class="card-header d-flex justify-content-between align-items-center">
         <h1 class="card-title mb-0">
-          <i class="fas fa-boxes mr-2"></i>
+          <i class="fas fa-list mr-2"></i>
           <b>{{ title.toUpperCase() }}</b>
         </h1>
 
@@ -218,10 +303,7 @@ function fieldClass(form, field) {
             <thead class="table-light">
               <tr>
                 <th>ID</th>
-                <th
-                  v-for="column in columns"
-                  :key="column.key"
-                >
+                <th v-for="column in columns" :key="column.key">
                   {{ column.label }}
                 </th>
                 <th class="text-center">ACCIONES</th>
@@ -229,16 +311,10 @@ function fieldClass(form, field) {
             </thead>
 
             <tbody>
-              <tr
-                v-for="item in items"
-                :key="item.id"
-              >
+              <tr v-for="item in items" :key="item.id">
                 <td>{{ item.id }}</td>
 
-                <td
-                  v-for="column in columns"
-                  :key="column.key"
-                >
+                <td v-for="column in columns" :key="column.key">
                   {{ formatValue(item, column) }}
                 </td>
 
@@ -247,7 +323,8 @@ function fieldClass(form, field) {
                     v-if="canEdit"
                     type="button"
                     class="btn btn-warning btn-sm mr-1"
-                    title="Editar"
+                    :disabled="!itemCanEdit(item)"
+                    :title="itemCanEdit(item) ? 'Editar' : editReason(item)"
                     @click="openEdit(item)"
                   >
                     <i class="fa fa-edit"></i>
@@ -257,8 +334,9 @@ function fieldClass(form, field) {
                     v-if="canDelete"
                     type="button"
                     class="btn btn-danger btn-sm"
-                    title="Eliminar"
-                    @click="showDelete = item"
+                    :disabled="!itemCanDelete(item)"
+                    :title="itemCanDelete(item) ? 'Eliminar' : deleteReason(item)"
+                    @click="requestDelete(item)"
                   >
                     <i class="fa fa-trash"></i>
                   </button>
@@ -278,18 +356,10 @@ function fieldClass(form, field) {
         </div>
       </div>
 
-      <div
-        v-if="showAdd"
-        class="modal-mask"
-        role="dialog"
-        aria-modal="true"
-      >
+      <div v-if="showAdd" class="modal-mask" role="dialog" aria-modal="true">
         <div class="modal-container">
           <div class="modal-header d-flex justify-content-between align-items-center">
-            <h5 class="modal-title">
-              Agregar {{ itemLabel }}
-            </h5>
-
+            <h5 class="modal-title">Agregar {{ itemLabel }}</h5>
             <button
               type="button"
               class="btn-close"
@@ -301,22 +371,22 @@ function fieldClass(form, field) {
 
           <form @submit.prevent="store">
             <div class="modal-body">
-              <div
-                v-for="field in fields"
-                :key="field.key"
-                class="mb-3"
-              >
-                <label
-                  class="form-label"
-                  :for="`add-${field.key}`"
-                >
+              <div v-if="uniqueErrors(newForm).length" class="alert alert-danger">
+                <strong>Corrija los siguientes datos:</strong>
+                <ul class="mb-0 mt-2">
+                  <li v-for="error in uniqueErrors(newForm)" :key="error">
+                    {{ error }}
+                  </li>
+                </ul>
+              </div>
+
+              <div v-for="field in fields" :key="field.key" class="mb-3">
+                <label class="form-label" :for="`add-${field.key}`">
                   {{ field.label }}
                   <span
-                    v-if="field.required"
+                    v-if="isFieldRequired(field, newForm, 'create')"
                     class="text-danger"
-                  >
-                    *
-                  </span>
+                  >*</span>
                 </label>
 
                 <select
@@ -325,23 +395,18 @@ function fieldClass(form, field) {
                   v-model="newForm[field.key]"
                   class="form-select"
                   :class="fieldClass(newForm, field)"
-                  :required="field.required"
-                  :disabled="newForm.processing"
+                  :required="isFieldRequired(field, newForm, 'create')"
+                  :disabled="isFieldDisabled(field, newForm, 'create')"
                 >
                   <option value="">
                     {{ field.placeholder || 'Seleccione' }}
                   </option>
                   <option
-                    v-for="option in options[field.optionsKey] || []"
-                    :key="option.id"
-                    :value="option.id"
+                    v-for="option in fieldOptions(field, newForm, 'create')"
+                    :key="optionValue(field, option)"
+                    :value="optionValue(field, option)"
                   >
-                    {{
-                      getValue(
-                        option,
-                        field.optionLabel || 'nombre',
-                      ) || `#${option.id}`
-                    }}
+                    {{ optionText(field, option) }}
                   </option>
                 </select>
 
@@ -351,11 +416,11 @@ function fieldClass(form, field) {
                   v-model="newForm[field.key]"
                   class="form-control"
                   :class="fieldClass(newForm, field)"
-                  :required="field.required"
-                  :minlength="field.minlength"
-                  :maxlength="field.maxlength"
-                  :placeholder="field.placeholder"
-                  :disabled="newForm.processing"
+                  :required="isFieldRequired(field, newForm, 'create')"
+                  :minlength="fieldAttribute(field, 'minlength', newForm, 'create')"
+                  :maxlength="fieldAttribute(field, 'maxlength', newForm, 'create')"
+                  :placeholder="fieldAttribute(field, 'placeholder', newForm, 'create')"
+                  :disabled="isFieldDisabled(field, newForm, 'create')"
                   rows="3"
                 ></textarea>
 
@@ -366,12 +431,12 @@ function fieldClass(form, field) {
                   type="number"
                   class="form-control"
                   :class="fieldClass(newForm, field)"
-                  :required="field.required"
-                  :min="field.min"
-                  :max="field.max"
-                  :step="field.step ?? 'any'"
-                  :placeholder="field.placeholder"
-                  :disabled="newForm.processing"
+                  :required="isFieldRequired(field, newForm, 'create')"
+                  :min="fieldAttribute(field, 'min', newForm, 'create')"
+                  :max="fieldAttribute(field, 'max', newForm, 'create')"
+                  :step="fieldAttribute(field, 'step', newForm, 'create') ?? 'any'"
+                  :placeholder="fieldAttribute(field, 'placeholder', newForm, 'create')"
+                  :disabled="isFieldDisabled(field, newForm, 'create')"
                 />
 
                 <input
@@ -381,13 +446,15 @@ function fieldClass(form, field) {
                   :type="field.type || 'text'"
                   class="form-control"
                   :class="fieldClass(newForm, field)"
-                  :required="field.required"
-                  :minlength="field.minlength"
-                  :maxlength="field.maxlength"
-                  :pattern="field.pattern"
-                  :placeholder="field.placeholder"
+                  :required="isFieldRequired(field, newForm, 'create')"
+                  :min="fieldAttribute(field, 'min', newForm, 'create')"
+                  :max="fieldAttribute(field, 'max', newForm, 'create')"
+                  :minlength="fieldAttribute(field, 'minlength', newForm, 'create')"
+                  :maxlength="fieldAttribute(field, 'maxlength', newForm, 'create')"
+                  :pattern="fieldAttribute(field, 'pattern', newForm, 'create')"
+                  :placeholder="fieldAttribute(field, 'placeholder', newForm, 'create')"
                   :autocomplete="field.autocomplete || 'off'"
-                  :disabled="newForm.processing"
+                  :disabled="isFieldDisabled(field, newForm, 'create')"
                 />
 
                 <div
@@ -398,10 +465,10 @@ function fieldClass(form, field) {
                 </div>
 
                 <small
-                  v-else-if="field.help"
+                  v-else-if="fieldHelp(field, newForm, 'create')"
                   class="form-text text-muted"
                 >
-                  {{ field.help }}
+                  {{ fieldHelp(field, newForm, 'create') }}
                 </small>
               </div>
             </div>
@@ -415,7 +482,6 @@ function fieldClass(form, field) {
               >
                 Cancelar
               </button>
-
               <button
                 type="submit"
                 class="btn btn-primary"
@@ -432,18 +498,10 @@ function fieldClass(form, field) {
         </div>
       </div>
 
-      <div
-        v-if="showEdit"
-        class="modal-mask"
-        role="dialog"
-        aria-modal="true"
-      >
+      <div v-if="showEdit" class="modal-mask" role="dialog" aria-modal="true">
         <div class="modal-container">
           <div class="modal-header d-flex justify-content-between align-items-center">
-            <h5 class="modal-title">
-              Editar {{ itemLabel }}
-            </h5>
-
+            <h5 class="modal-title">Editar {{ itemLabel }}</h5>
             <button
               type="button"
               class="btn-close"
@@ -455,22 +513,22 @@ function fieldClass(form, field) {
 
           <form @submit.prevent="update">
             <div class="modal-body">
-              <div
-                v-for="field in fields"
-                :key="field.key"
-                class="mb-3"
-              >
-                <label
-                  class="form-label"
-                  :for="`edit-${field.key}`"
-                >
+              <div v-if="uniqueErrors(editForm).length" class="alert alert-danger">
+                <strong>Corrija los siguientes datos:</strong>
+                <ul class="mb-0 mt-2">
+                  <li v-for="error in uniqueErrors(editForm)" :key="error">
+                    {{ error }}
+                  </li>
+                </ul>
+              </div>
+
+              <div v-for="field in fields" :key="field.key" class="mb-3">
+                <label class="form-label" :for="`edit-${field.key}`">
                   {{ field.label }}
                   <span
-                    v-if="field.required"
+                    v-if="isFieldRequired(field, editForm, 'edit')"
                     class="text-danger"
-                  >
-                    *
-                  </span>
+                  >*</span>
                 </label>
 
                 <select
@@ -479,23 +537,18 @@ function fieldClass(form, field) {
                   v-model="editForm[field.key]"
                   class="form-select"
                   :class="fieldClass(editForm, field)"
-                  :required="field.required"
-                  :disabled="editForm.processing"
+                  :required="isFieldRequired(field, editForm, 'edit')"
+                  :disabled="isFieldDisabled(field, editForm, 'edit')"
                 >
                   <option value="">
                     {{ field.placeholder || 'Seleccione' }}
                   </option>
                   <option
-                    v-for="option in options[field.optionsKey] || []"
-                    :key="option.id"
-                    :value="option.id"
+                    v-for="option in fieldOptions(field, editForm, 'edit')"
+                    :key="optionValue(field, option)"
+                    :value="optionValue(field, option)"
                   >
-                    {{
-                      getValue(
-                        option,
-                        field.optionLabel || 'nombre',
-                      ) || `#${option.id}`
-                    }}
+                    {{ optionText(field, option) }}
                   </option>
                 </select>
 
@@ -505,11 +558,11 @@ function fieldClass(form, field) {
                   v-model="editForm[field.key]"
                   class="form-control"
                   :class="fieldClass(editForm, field)"
-                  :required="field.required"
-                  :minlength="field.minlength"
-                  :maxlength="field.maxlength"
-                  :placeholder="field.placeholder"
-                  :disabled="editForm.processing"
+                  :required="isFieldRequired(field, editForm, 'edit')"
+                  :minlength="fieldAttribute(field, 'minlength', editForm, 'edit')"
+                  :maxlength="fieldAttribute(field, 'maxlength', editForm, 'edit')"
+                  :placeholder="fieldAttribute(field, 'placeholder', editForm, 'edit')"
+                  :disabled="isFieldDisabled(field, editForm, 'edit')"
                   rows="3"
                 ></textarea>
 
@@ -520,12 +573,12 @@ function fieldClass(form, field) {
                   type="number"
                   class="form-control"
                   :class="fieldClass(editForm, field)"
-                  :required="field.required"
-                  :min="field.min"
-                  :max="field.max"
-                  :step="field.step ?? 'any'"
-                  :placeholder="field.placeholder"
-                  :disabled="editForm.processing"
+                  :required="isFieldRequired(field, editForm, 'edit')"
+                  :min="fieldAttribute(field, 'min', editForm, 'edit')"
+                  :max="fieldAttribute(field, 'max', editForm, 'edit')"
+                  :step="fieldAttribute(field, 'step', editForm, 'edit') ?? 'any'"
+                  :placeholder="fieldAttribute(field, 'placeholder', editForm, 'edit')"
+                  :disabled="isFieldDisabled(field, editForm, 'edit')"
                 />
 
                 <input
@@ -535,13 +588,15 @@ function fieldClass(form, field) {
                   :type="field.type || 'text'"
                   class="form-control"
                   :class="fieldClass(editForm, field)"
-                  :required="field.required"
-                  :minlength="field.minlength"
-                  :maxlength="field.maxlength"
-                  :pattern="field.pattern"
-                  :placeholder="field.placeholder"
+                  :required="isFieldRequired(field, editForm, 'edit')"
+                  :min="fieldAttribute(field, 'min', editForm, 'edit')"
+                  :max="fieldAttribute(field, 'max', editForm, 'edit')"
+                  :minlength="fieldAttribute(field, 'minlength', editForm, 'edit')"
+                  :maxlength="fieldAttribute(field, 'maxlength', editForm, 'edit')"
+                  :pattern="fieldAttribute(field, 'pattern', editForm, 'edit')"
+                  :placeholder="fieldAttribute(field, 'placeholder', editForm, 'edit')"
                   :autocomplete="field.autocomplete || 'off'"
-                  :disabled="editForm.processing"
+                  :disabled="isFieldDisabled(field, editForm, 'edit')"
                 />
 
                 <div
@@ -552,10 +607,10 @@ function fieldClass(form, field) {
                 </div>
 
                 <small
-                  v-else-if="field.help"
+                  v-else-if="fieldHelp(field, editForm, 'edit')"
                   class="form-text text-muted"
                 >
-                  {{ field.help }}
+                  {{ fieldHelp(field, editForm, 'edit') }}
                 </small>
               </div>
             </div>
@@ -569,7 +624,6 @@ function fieldClass(form, field) {
               >
                 Cancelar
               </button>
-
               <button
                 type="submit"
                 class="btn btn-primary"
@@ -586,30 +640,27 @@ function fieldClass(form, field) {
         </div>
       </div>
 
-      <div
-        v-if="showDelete"
-        class="modal-mask"
-        role="dialog"
-        aria-modal="true"
-      >
+      <div v-if="showDelete" class="modal-mask" role="dialog" aria-modal="true">
         <div class="modal-container text-center delete-modal">
           <h5>¿Eliminar {{ itemLabel }}?</h5>
-
           <p>
             Esta acción desactivará el registro
             <strong>#{{ showDelete.id }}</strong>.
           </p>
+
+          <div v-if="deleteError" class="alert alert-danger text-start">
+            {{ deleteError }}
+          </div>
 
           <div class="modal-footer text-end">
             <button
               type="button"
               class="btn btn-secondary"
               :disabled="deleteProcessing"
-              @click="showDelete = null"
+              @click="showDelete = null; deleteError = ''"
             >
               Cancelar
             </button>
-
             <button
               type="button"
               class="btn btn-danger"
