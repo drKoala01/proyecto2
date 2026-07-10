@@ -1,157 +1,311 @@
 <script setup>
-import { computed } from 'vue'
-import { usePage } from '@inertiajs/vue3'
+import { computed } from 'vue';
+import { Link, usePage } from '@inertiajs/vue3';
 
-const page = usePage()
+const page = usePage();
 
-// Usamos ?. para evitar el crash si auth es null
-const privileges = computed(() => page.props.auth?.privileges || [])
+const privilegios = computed(
+  () => page.props.auth?.privilegios ?? {},
+);
 
-const hasPrivilege = (funcionalidad) => {
-  return privileges.value.some(p => p.funcionalidad === funcionalidad && p.state === 'a')
-}
+const puede = (funcionalidad, accion = 'leer') => Boolean(
+  privilegios.value?.[funcionalidad]?.[accion],
+);
 
-const hasAnyPrivilege = (funcionalidades) => {
-  return privileges.value.some(p => funcionalidades.includes(p.funcionalidad) && p.state === 'a')
-}
+const puedeAlguno = funcionalidades => funcionalidades.some(
+  funcionalidad => puede(funcionalidad),
+);
+
+const rutaActiva = patron => route().current(patron);
+
+const grupoActivo = patrones => patrones.some(
+  patron => rutaActiva(patron),
+);
 </script>
-
 
 <template>
   <div class="sidebar">
     <nav class="mt-2">
-      <ul class="nav nav-pills nav-sidebar flex-column" data-widget="treeview" role="menu" data-accordion="false">
-
-        <!-- Administracion -->
-        <li class="nav-item" v-if="hasAnyPrivilege(['Usuario', 'Rol'])">
-          <a href="#" class="nav-link">
-            <i class="nav-icon fas fa-copy"></i>
+      <ul
+        class="nav nav-pills nav-sidebar flex-column"
+        data-widget="treeview"
+        role="menu"
+        data-accordion="false"
+      >
+        <li
+          v-if="puedeAlguno(['Usuario', 'Rol'])"
+          class="nav-item"
+          :class="{ 'menu-open': grupoActivo(['usuario.*', 'rol.*']) }"
+        >
+          <a
+            href="#"
+            class="nav-link"
+            :class="{ active: grupoActivo(['usuario.*', 'rol.*']) }"
+            @click.prevent
+          >
+            <i class="nav-icon fas fa-users-cog"></i>
             <p>
-              Administracion
-              <i class="fas fa-angle-left right"></i>
+              Administración
+              <i class="right fas fa-angle-left"></i>
             </p>
           </a>
+
           <ul class="nav nav-treeview">
-            <li class="nav-item" v-if="hasPrivilege('Usuario')">
-              <router-link :to="{ name: 'usuario.index' }" class="nav-link">
+            <li v-if="puede('Usuario')" class="nav-item">
+              <Link
+                :href="route('usuario.index')"
+                class="nav-link"
+                :class="{ active: rutaActiva('usuario.*') }"
+              >
                 <i class="far fa-circle nav-icon"></i>
-                <p>Usuario</p>
-              </router-link>
+                <p>Usuarios</p>
+              </Link>
             </li>
-            <li class="nav-item" v-if="hasPrivilege('Rol')">
-              <router-link :to="{ name: 'rol.index' }" class="nav-link">
+
+            <li v-if="puede('Rol')" class="nav-item">
+              <Link
+                :href="route('rol.index')"
+                class="nav-link"
+                :class="{ active: rutaActiva('rol.*') }"
+              >
                 <i class="far fa-circle nav-icon"></i>
-                <p>Rol</p>
-              </router-link>
+                <p>Roles y permisos</p>
+              </Link>
             </li>
           </ul>
         </li>
 
-        <!-- Gestion Clinica -->
-        <li class="nav-item" v-if="hasAnyPrivilege(['Cliente', 'Cita', 'Venta', 'Pago', 'Servicio'])">
-          <a href="#" class="nav-link">
-            <i class="nav-icon fas fa-chart-pie"></i>
+        <li
+          v-if="puedeAlguno(['Producto', 'Compra', 'Inventario'])"
+          class="nav-item"
+          :class="{
+            'menu-open': grupoActivo([
+              'producto.*',
+              'compra.*',
+              'inventario.*',
+            ]),
+          }"
+        >
+          <a
+            href="#"
+            class="nav-link"
+            :class="{
+              active: grupoActivo([
+                'producto.*',
+                'compra.*',
+                'inventario.*',
+              ]),
+            }"
+            @click.prevent
+          >
+            <i class="nav-icon fas fa-boxes"></i>
             <p>
-              Gestion Clinica
+              Abastecimiento
               <i class="right fas fa-angle-left"></i>
             </p>
           </a>
-          <ul class="nav nav-treeview">
-            <li class="nav-item" v-if="hasPrivilege('Cliente')">
-              <router-link :to="{ name: 'cliente.index' }" class="nav-link">
-                <i class="far fa-circle nav-icon"></i>
-                <p>Clientes</p>
-              </router-link>
-            </li>
-            <li class="nav-item">
-              <router-link :to="{ name: 'cita.index' }" class="nav-link">
-                <i class="far fa-circle nav-icon"></i>
-                <p>Citas</p>
-              </router-link>
-            </li>
-            <li class="nav-item" v-if="hasPrivilege('Servicio')">
-              <router-link :to="{ name: 'servicio.index' }" class="nav-link">
-                <i class="far fa-circle nav-icon"></i>
-                <p>Servicios</p>
-              </router-link>
-            </li>
-            <li class="nav-item" v-if="hasPrivilege('Pago')">
-              <router-link :to="{ name: 'pago.index' }" class="nav-link">
-                <i class="far fa-circle nav-icon"></i>
-                <p>Pagos</p>
-              </router-link>
-            </li>
-            <li class="nav-item" v-if="hasPrivilege('Venta')">
-              <router-link :to="{ name: 'venta.index' }" class="nav-link">
-                <i class="far fa-circle nav-icon"></i>
-                <p>Ventas</p>
-              </router-link>
-            </li>
-          </ul>
-        </li>
 
-        <!-- Gestion de Recursos -->
-        <li class="nav-item" v-if="hasAnyPrivilege(['Inventario', 'Producto', 'Categoria', 'Promocion'])">
-          <a href="#" class="nav-link">
-            <i class="nav-icon fas fa-chart-pie"></i>
-            <p>
-              Gestion de Recursos
-              <i class="right fas fa-angle-left"></i>
-            </p>
-          </a>
           <ul class="nav nav-treeview">
-            <li class="nav-item" v-if="hasPrivilege('Inventario')">
-              <router-link :to="{ name: 'inventario.index' }" class="nav-link">
-                <i class="far fa-circle nav-icon"></i>
-                <p>Inventario</p>
-              </router-link>
-            </li>
-            <li class="nav-item" v-if="hasPrivilege('Producto')">
-              <router-link :to="{ name: 'producto.index' }" class="nav-link">
+            <li v-if="puede('Producto')" class="nav-item">
+              <Link
+                :href="route('producto.index')"
+                class="nav-link"
+                :class="{ active: rutaActiva('producto.*') }"
+              >
                 <i class="far fa-circle nav-icon"></i>
                 <p>Productos</p>
-              </router-link>
+              </Link>
             </li>
-            <li class="nav-item" v-if="hasPrivilege('Categoria')">
-              <router-link :to="{ name: 'categoria.index' }" class="nav-link">
+
+            <li v-if="puede('Compra')" class="nav-item">
+              <Link
+                :href="route('compra.index')"
+                class="nav-link"
+                :class="{ active: rutaActiva('compra.*') }"
+              >
                 <i class="far fa-circle nav-icon"></i>
-                <p>Categorias</p>
-              </router-link>
+                <p>Compras</p>
+              </Link>
             </li>
-            <li class="nav-item" v-if="hasPrivilege('Promocion')">
-              <router-link :to="{ name: 'promocion.index' }" class="nav-link">
+
+            <li v-if="puede('Inventario')" class="nav-item">
+              <Link
+                :href="route('inventario.index')"
+                class="nav-link"
+                :class="{ active: rutaActiva('inventario.*') }"
+              >
                 <i class="far fa-circle nav-icon"></i>
-                <p>Promociones</p>
-              </router-link>
+                <p>Inventario</p>
+              </Link>
             </li>
           </ul>
         </li>
 
-        <!-- Reportes -->
-        <li class="nav-item" v-if="hasPrivilege('Reportes')">
-          <a href="#" class="nav-link">
-            <i class="nav-icon fas fa-tree"></i>
+        <li
+          v-if="puedeAlguno([
+            'Pedido',
+            'Entrega',
+            'Pago',
+            'PlanPago',
+            'Cuota',
+          ])"
+          class="nav-item"
+          :class="{
+            'menu-open': grupoActivo([
+              'pedido.*',
+              'entrega.*',
+              'pago.*',
+              'pagos.*',
+              'planes.*',
+              'cuota.*',
+            ]),
+          }"
+        >
+          <a
+            href="#"
+            class="nav-link"
+            :class="{
+              active: grupoActivo([
+                'pedido.*',
+                'entrega.*',
+                'pago.*',
+                'pagos.*',
+                'planes.*',
+                'cuota.*',
+              ]),
+            }"
+            @click.prevent
+          >
+            <i class="nav-icon fas fa-truck-loading"></i>
             <p>
-              Reportes y estadisticas
-              <i class="fas fa-angle-left right"></i>
+              Operaciones
+              <i class="right fas fa-angle-left"></i>
             </p>
           </a>
+
           <ul class="nav nav-treeview">
-            <li class="nav-item">
-              <router-link :to="{ name: 'estadisticas.index' }" class="nav-link">
+            <li v-if="puede('Pedido')" class="nav-item">
+              <Link
+                :href="route('pedido.index')"
+                class="nav-link"
+                :class="{ active: rutaActiva('pedido.*') }"
+              >
                 <i class="far fa-circle nav-icon"></i>
-                <p>Estadisticas de acceso</p>
-              </router-link>
+                <p>Pedidos</p>
+              </Link>
             </li>
-            <li class="nav-item">
-              <router-link :to="{ name: 'dashboard' }" class="nav-link">
+
+            <li v-if="puede('Entrega')" class="nav-item">
+              <Link
+                :href="route('entrega.index')"
+                class="nav-link"
+                :class="{ active: rutaActiva('entrega.*') }"
+              >
                 <i class="far fa-circle nav-icon"></i>
-                <p>Reporte de ventas</p>
-              </router-link>
+                <p>Entregas</p>
+              </Link>
+            </li>
+
+            <li v-if="puede('Pago')" class="nav-item">
+              <Link
+                :href="route('pago.index')"
+                class="nav-link"
+                :class="{
+                  active: grupoActivo(['pago.*', 'pagos.*']),
+                }"
+              >
+                <i class="far fa-circle nav-icon"></i>
+                <p>Pagos</p>
+              </Link>
+            </li>
+
+            <li v-if="puede('PlanPago')" class="nav-item">
+              <Link
+                :href="route('planes.index')"
+                class="nav-link"
+                :class="{ active: rutaActiva('planes.*') }"
+              >
+                <i class="far fa-circle nav-icon"></i>
+                <p>Planes de pago</p>
+              </Link>
+            </li>
+
+            <li v-if="puede('Cuota')" class="nav-item">
+              <Link
+                :href="route('cuota.index')"
+                class="nav-link"
+                :class="{ active: rutaActiva('cuota.*') }"
+              >
+                <i class="far fa-circle nav-icon"></i>
+                <p>Cuotas</p>
+              </Link>
             </li>
           </ul>
         </li>
 
+        <li
+          v-if="puede('Reportes')"
+          class="nav-item"
+          :class="{
+            'menu-open': grupoActivo([
+              'reportes.*',
+              'estadisticas.*',
+            ]),
+          }"
+        >
+          <a
+            href="#"
+            class="nav-link"
+            :class="{
+              active: grupoActivo([
+                'reportes.*',
+                'estadisticas.*',
+              ]),
+            }"
+            @click.prevent
+          >
+            <i class="nav-icon fas fa-chart-bar"></i>
+            <p>
+              Reportes
+              <i class="right fas fa-angle-left"></i>
+            </p>
+          </a>
+
+          <ul class="nav nav-treeview">
+            <li class="nav-item">
+              <Link
+                :href="route('reportes.index')"
+                class="nav-link"
+                :class="{ active: rutaActiva('reportes.*') }"
+              >
+                <i class="far fa-circle nav-icon"></i>
+                <p>Resumen general</p>
+              </Link>
+            </li>
+
+            <li class="nav-item">
+              <Link
+                :href="route('estadisticas.index')"
+                class="nav-link"
+                :class="{ active: rutaActiva('estadisticas.*') }"
+              >
+                <i class="far fa-circle nav-icon"></i>
+                <p>Estadísticas de acceso</p>
+              </Link>
+            </li>
+          </ul>
+        </li>
+
+        <li class="nav-item">
+          <Link
+            :href="route('profile.edit')"
+            class="nav-link"
+            :class="{ active: rutaActiva('profile.*') }"
+          >
+            <i class="nav-icon fas fa-user-circle"></i>
+            <p>Mi perfil</p>
+          </Link>
+        </li>
       </ul>
     </nav>
   </div>

@@ -13,49 +13,231 @@ use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\ReporteController;
 use App\Http\Controllers\RoleController;
 use App\Http\Controllers\UsuarioController;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 
 Route::get('/', fn () => Inertia::render('Landing'));
 
-Route::get('/dashboard', [ReporteController::class, 'index'])
-    ->middleware(['auth'])
-    ->name('dashboard');
+Route::middleware('auth')->group(function (): void {
+    Route::get('/dashboard', function (Request $request) {
+        $destinos = [
+            ['Reportes', 'reportes.index'],
+            ['Pedido', 'pedido.index'],
+            ['Producto', 'producto.index'],
+            ['Compra', 'compra.index'],
+            ['Inventario', 'inventario.index'],
+            ['Entrega', 'entrega.index'],
+            ['Pago', 'pago.index'],
+            ['PlanPago', 'planes.index'],
+            ['Cuota', 'cuota.index'],
+            ['Usuario', 'usuario.index'],
+            ['Rol', 'rol.index'],
+        ];
 
-Route::middleware('auth')->group(function () {
-    Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
-    Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
-    Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
+        foreach ($destinos as [$funcionalidad, $ruta]) {
+            if ($request->user()->tienePermiso($funcionalidad, 'leer')) {
+                return to_route($ruta);
+            }
+        }
 
-    Route::resource('/rol', RoleController::class)->names('rol')->only(['index', 'store', 'update', 'destroy']);
-    Route::resource('/usuario', UsuarioController::class)->names('usuario')->only(['index', 'store', 'update', 'destroy']);
+        abort(403, 'Tu usuario no tiene módulos habilitados.');
+    })->name('dashboard');
 
-    Route::resource('/producto', ProductoController::class)->names('producto')->only(['index', 'store', 'update', 'destroy']);
-    Route::resource('/compra', CompraController::class)->names('compra')->only(['index', 'store', 'update', 'destroy']);
-    Route::resource('/inventario', InventarioController::class)->names('inventario')->only(['index', 'store', 'update', 'destroy']);
-    Route::resource('/pedido', PedidoController::class)->names('pedido')->only(['index', 'store', 'update', 'destroy']);
-    Route::resource('/entrega', EntregaController::class)->names('entrega')->only(['index', 'store', 'update', 'destroy']);
-    Route::resource('/pago', PagoController::class)->names('pago')->only(['index', 'store', 'update', 'destroy']);
-    Route::resource('/planes', PlanPagoController::class)->names('planes')->only(['index', 'store', 'update', 'destroy']);
-    Route::resource('/cuota', CuotaController::class)->names('cuota')->only(['index', 'store', 'update', 'destroy']);
+    Route::get('/profile', [ProfileController::class, 'edit'])
+        ->name('profile.edit');
+    Route::patch('/profile', [ProfileController::class, 'update'])
+        ->name('profile.update');
+    Route::delete('/profile', [ProfileController::class, 'destroy'])
+        ->name('profile.destroy');
 
-    Route::post('/pedidos/{pedido}/pagos', [PagoController::class, 'store'])->name('pagos.store');
-    Route::post('/pedidos/{pedido}/plan', [PlanPagoController::class, 'guardarPlan'])->name('planes.pedido.store');
-    Route::post('/pedidos/{pedido}/pagar-cuotas', [PlanPagoController::class, 'pagarCuota'])->name('planes.pedido.pagarCuota');
-    Route::post('/pedidos/{pedido}/pagar-cuota-manual', [PlanPagoController::class, 'registrarPagoCuotaManual'])->name('planes.pedido.pagarCuotaManual');
-    Route::get('/pedidos/{pedido}/pagar-qr', [PlanPagoController::class, 'pagarQR'])->name('planes.pedido.pagarQR');
-    Route::get('/cuotas/{cuota}/pagar-qr', [PlanPagoController::class, 'pagarCuota2'])->name('planes.cuota.pagarQR');
+    Route::get('/rol', [RoleController::class, 'index'])
+        ->middleware('permiso:Rol,leer')
+        ->name('rol.index');
+    Route::post('/rol', [RoleController::class, 'store'])
+        ->middleware('permiso:Rol,agregar')
+        ->name('rol.store');
+    Route::put('/rol/{rol}', [RoleController::class, 'update'])
+        ->middleware('permiso:Rol,modificar')
+        ->name('rol.update');
+    Route::put('/rol/{rol}/permisos', [RoleController::class, 'actualizarPermisos'])
+        ->middleware('permiso:Rol,modificar')
+        ->name('rol.permisos.update');
+    Route::delete('/rol/{rol}', [RoleController::class, 'destroy'])
+        ->middleware('permiso:Rol,borrar')
+        ->name('rol.destroy');
 
-    Route::get('/reportes', [ReporteController::class, 'index'])->name('reportes.index');
-    Route::get('/reportes-buscar', [ReporteController::class, 'buscador'])->name('reportes.buscar');
-    Route::get('/estadisticas', [ReporteController::class, 'estadisticas'])->name('estadisticas.index');
-    Route::get('/cargar-estilo/{estilo}', [ReporteController::class, 'cargarEstilo'])->name('cargarEstilo');
+    Route::get('/usuario', [UsuarioController::class, 'index'])
+        ->middleware('permiso:Usuario,leer')
+        ->name('usuario.index');
+    Route::post('/usuario', [UsuarioController::class, 'store'])
+        ->middleware('permiso:Usuario,agregar')
+        ->name('usuario.store');
+    Route::put('/usuario/{usuario}', [UsuarioController::class, 'update'])
+        ->middleware('permiso:Usuario,modificar')
+        ->name('usuario.update');
+    Route::delete('/usuario/{usuario}', [UsuarioController::class, 'destroy'])
+        ->middleware('permiso:Usuario,borrar')
+        ->name('usuario.destroy');
+
+    Route::get('/producto', [ProductoController::class, 'index'])
+        ->middleware('permiso:Producto,leer')
+        ->name('producto.index');
+    Route::post('/producto', [ProductoController::class, 'store'])
+        ->middleware('permiso:Producto,agregar')
+        ->name('producto.store');
+    Route::put('/producto/{producto}', [ProductoController::class, 'update'])
+        ->middleware('permiso:Producto,modificar')
+        ->name('producto.update');
+    Route::delete('/producto/{producto}', [ProductoController::class, 'destroy'])
+        ->middleware('permiso:Producto,borrar')
+        ->name('producto.destroy');
+
+    Route::get('/compra', [CompraController::class, 'index'])
+        ->middleware('permiso:Compra,leer')
+        ->name('compra.index');
+    Route::post('/compra', [CompraController::class, 'store'])
+        ->middleware('permiso:Compra,agregar')
+        ->name('compra.store');
+    Route::put('/compra/{compra}', [CompraController::class, 'update'])
+        ->middleware('permiso:Compra,modificar')
+        ->name('compra.update');
+    Route::delete('/compra/{compra}', [CompraController::class, 'destroy'])
+        ->middleware('permiso:Compra,borrar')
+        ->name('compra.destroy');
+
+    Route::get('/inventario', [InventarioController::class, 'index'])
+        ->middleware('permiso:Inventario,leer')
+        ->name('inventario.index');
+    Route::post('/inventario', [InventarioController::class, 'store'])
+        ->middleware('permiso:Inventario,agregar')
+        ->name('inventario.store');
+    Route::put('/inventario/{inventario}', [InventarioController::class, 'update'])
+        ->middleware('permiso:Inventario,modificar')
+        ->name('inventario.update');
+    Route::delete('/inventario/{inventario}', [InventarioController::class, 'destroy'])
+        ->middleware('permiso:Inventario,borrar')
+        ->name('inventario.destroy');
+
+    Route::get('/pedido', [PedidoController::class, 'index'])
+        ->middleware('permiso:Pedido,leer')
+        ->name('pedido.index');
+    Route::post('/pedido', [PedidoController::class, 'store'])
+        ->middleware('permiso:Pedido,agregar')
+        ->name('pedido.store');
+    Route::put('/pedido/{pedido}', [PedidoController::class, 'update'])
+        ->middleware('permiso:Pedido,modificar')
+        ->name('pedido.update');
+    Route::delete('/pedido/{pedido}', [PedidoController::class, 'destroy'])
+        ->middleware('permiso:Pedido,borrar')
+        ->name('pedido.destroy');
+
+    Route::get('/entrega', [EntregaController::class, 'index'])
+        ->middleware('permiso:Entrega,leer')
+        ->name('entrega.index');
+    Route::post('/entrega', [EntregaController::class, 'store'])
+        ->middleware('permiso:Entrega,agregar')
+        ->name('entrega.store');
+    Route::put('/entrega/{entrega}', [EntregaController::class, 'update'])
+        ->middleware('permiso:Entrega,modificar')
+        ->name('entrega.update');
+    Route::delete('/entrega/{entrega}', [EntregaController::class, 'destroy'])
+        ->middleware('permiso:Entrega,borrar')
+        ->name('entrega.destroy');
+
+    Route::get('/pago', [PagoController::class, 'index'])
+        ->middleware('permiso:Pago,leer')
+        ->name('pago.index');
+    Route::post('/pago', [PagoController::class, 'store'])
+        ->middleware('permiso:Pago,agregar')
+        ->name('pago.store');
+    Route::put('/pago/{pago}', [PagoController::class, 'update'])
+        ->middleware('permiso:Pago,modificar')
+        ->name('pago.update');
+    Route::delete('/pago/{pago}', [PagoController::class, 'destroy'])
+        ->middleware('permiso:Pago,borrar')
+        ->name('pago.destroy');
+
+    Route::get('/planes', [PlanPagoController::class, 'index'])
+        ->middleware('permiso:PlanPago,leer')
+        ->name('planes.index');
+    Route::post('/planes', [PlanPagoController::class, 'store'])
+        ->middleware('permiso:PlanPago,agregar')
+        ->name('planes.store');
+    Route::put('/planes/{plane}', [PlanPagoController::class, 'update'])
+        ->middleware('permiso:PlanPago,modificar')
+        ->name('planes.update');
+    Route::delete('/planes/{plane}', [PlanPagoController::class, 'destroy'])
+        ->middleware('permiso:PlanPago,borrar')
+        ->name('planes.destroy');
+
+    Route::get('/cuota', [CuotaController::class, 'index'])
+        ->middleware('permiso:Cuota,leer')
+        ->name('cuota.index');
+    Route::post('/cuota', [CuotaController::class, 'store'])
+        ->middleware('permiso:Cuota,agregar')
+        ->name('cuota.store');
+    Route::put('/cuota/{cuota}', [CuotaController::class, 'update'])
+        ->middleware('permiso:Cuota,modificar')
+        ->name('cuota.update');
+    Route::delete('/cuota/{cuota}', [CuotaController::class, 'destroy'])
+        ->middleware('permiso:Cuota,borrar')
+        ->name('cuota.destroy');
+
+    Route::post('/pedidos/{pedido}/pagos', [PagoController::class, 'store'])
+        ->middleware('permiso:Pago,agregar')
+        ->name('pagos.store');
+
+    Route::post('/pedidos/{pedido}/plan', [PlanPagoController::class, 'guardarPlan'])
+        ->middleware('permiso:PlanPago,agregar')
+        ->name('planes.pedido.store');
+
+    Route::post('/pedidos/{pedido}/pagar-cuotas', [PlanPagoController::class, 'pagarCuota'])
+        ->middleware([
+            'permiso:Cuota,modificar',
+            'permiso:Pago,agregar',
+        ])
+        ->name('planes.pedido.pagarCuota');
+
+    Route::post('/pedidos/{pedido}/pagar-cuota-manual', [PlanPagoController::class, 'registrarPagoCuotaManual'])
+        ->middleware([
+            'permiso:Cuota,modificar',
+            'permiso:Pago,agregar',
+        ])
+        ->name('planes.pedido.pagarCuotaManual');
+
+    Route::get('/pedidos/{pedido}/pagar-qr', [PlanPagoController::class, 'pagarQR'])
+        ->middleware('permiso:Pago,agregar')
+        ->name('planes.pedido.pagarQR');
+
+    Route::get('/cuotas/{cuota}/pagar-qr', [PlanPagoController::class, 'pagarCuota2'])
+        ->middleware([
+            'permiso:Cuota,modificar',
+            'permiso:Pago,agregar',
+        ])
+        ->name('planes.cuota.pagarQR');
+
+    Route::get('/reportes', [ReporteController::class, 'index'])
+        ->middleware('permiso:Reportes,leer')
+        ->name('reportes.index');
+    Route::get('/reportes-buscar', [ReporteController::class, 'buscador'])
+        ->middleware('permiso:Reportes,leer')
+        ->name('reportes.buscar');
+    Route::get('/estadisticas', [ReporteController::class, 'estadisticas'])
+        ->middleware('permiso:Reportes,leer')
+        ->name('estadisticas.index');
+
+    Route::get('/cargar-estilo/{estilo}', [ReporteController::class, 'cargarEstilo'])
+        ->name('cargarEstilo');
+
+    Route::get('/unauthorized', function (Request $request) {
+        return Inertia::render('Errors/403', [
+            'mensaje' => 'No tienes permisos para ver esta página.',
+        ])->toResponse($request)->setStatusCode(403);
+    })->name('intruso');
 });
 
-Route::get('/unauthorized', fn () => Inertia::render('Profile', [
-    'user' => ['nombre' => 'Acceso no autorizado', 'email' => 'No tienes permisos para ver esta página.'],
-]))->name('intruso');
-
-Route::post('/pagofacil/callback', [PagoFacilWebHookController::class, 'callback'])->name('pagofacil.callback');
+Route::post('/pagofacil/callback', [PagoFacilWebHookController::class, 'callback'])
+    ->name('pagofacil.callback');
 
 require __DIR__ . '/auth.php';
