@@ -18,6 +18,8 @@ class RoleController extends Controller
     {
         $num = (new Contador())->contarModel(1);
 
+        $funcionalidades = Privilegio::FUNCIONALIDADES;
+
         $roles = Role::query()
             ->where('state', 'a')
             ->with([
@@ -30,11 +32,51 @@ class RoleController extends Controller
                     fn ($query) => $query->where('state', 'a'),
             ])
             ->orderBy('id')
-            ->get();
+            ->get()
+            ->map(function (Role $rol) use ($funcionalidades): array {
+                $privilegios = $rol->privilegios
+                    ->keyBy('funcionalidad');
+
+                $matriz = [];
+
+                foreach ($funcionalidades as $funcionalidad) {
+                    $privilegio = $privilegios->get(
+                        $funcionalidad
+                    );
+
+                    $matriz[$funcionalidad] = [
+                        'leer' => (bool) (
+                            $privilegio?->leer ?? false
+                        ),
+                        'agregar' => (bool) (
+                            $privilegio?->agregar ?? false
+                        ),
+                        'modificar' => (bool) (
+                            $privilegio?->modificar ?? false
+                        ),
+                        'borrar' => (bool) (
+                            $privilegio?->borrar ?? false
+                        ),
+                    ];
+                }
+
+                return [
+                    'id' => $rol->id,
+                    'nombre' => $rol->nombre,
+                    'descripcion' => $rol->descripcion,
+                    'state' => $rol->state,
+                    'usuarios_activos_count' =>
+                        $rol->usuarios_activos_count,
+                    'privilegios' =>
+                        $rol->privilegios->values(),
+                    'matriz_permisos' => $matriz,
+                ];
+            })
+            ->values();
 
         return Inertia::render('Rol/Index', [
             'roles' => $roles,
-            'funcionalidades' => Privilegio::FUNCIONALIDADES,
+            'funcionalidades' => $funcionalidades,
             'num' => $num,
         ]);
     }

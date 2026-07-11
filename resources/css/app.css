@@ -2,7 +2,153 @@
 @tailwind components;
 @tailwind utilities;
 
-/* FontAwesome (opcional si no está en tu blade original) */
-@import "~@fortawesome/fontawesome-free/css/all.min.css";
+/*
+|--------------------------------------------------------------------------
+| Estilos globales de Distribuidora Carla
+|--------------------------------------------------------------------------
+| Bootstrap, AdminLTE y FontAwesome se cargan desde app.blade.php.
+| Este archivo centraliza accesibilidad, navegación y ajustes responsivos.
+*/
 
-/* Tus estilos adicionales */
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  min-width: 320px;
+}
+
+a,
+button,
+input,
+select,
+textarea {
+  transition:
+    color 0.15s ease,
+    background-color 0.15s ease,
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+a:focus-visible,
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+[tabindex]:focus-visible {
+  outline: 3px solid #f59e0b !important;
+  outline-offset: 2px;
+  box-shadow: none !important;
+}
+
+.dc-skip-link {
+  position: fixed;
+  top: 0.5rem;
+  left: 0.5rem;
+  z-index: 10000;
+  padding: 0.75rem 1rem;
+  color: #ffffff;
+  background: #111827;
+  border-radius: 0.35rem;
+  transform: translateY(-150%);
+}
+
+.dc-skip-link:focus {
+  transform: translateY(0);
+  color: #ffffff;
+}
+
+.fw-bold {
+  font-weight: 700 !important;
+}
+
+.text-white-75 {
+  color: rgba(255, 255, 255, 0.78) !important;
+}
+
+.dc-flex-gap-2 {
+  gap: 0.5rem;
+}
+
+.dc-flex-gap-3 {
+  gap: 1rem;
+}
+
+.dc-global-search {
+  min-width: 300px;
+}
+
+.main-header .nav-link,
+.nav-sidebar .nav-link,
+.dropdown-item {
+  min-height: 40px;
+}
+
+.nav-sidebar .nav-link {
+  display: flex;
+  align-items: center;
+}
+
+.main-footer {
+  font-size: 0.95rem;
+}
+
+.table-responsive {
+  -webkit-overflow-scrolling: touch;
+}
+
+@media (max-width: 991.98px) {
+  .landing-carla .navbar-collapse {
+    margin-top: 0.75rem;
+    padding: 0.75rem;
+    background: #ffffff;
+    border: 1px solid #dee2e6;
+    border-radius: 0.5rem;
+    box-shadow: 0 0.5rem 1rem rgba(0, 0, 0, 0.08);
+  }
+
+  .landing-carla .navbar-nav .nav-item {
+    margin-left: 0 !important;
+  }
+
+  .landing-carla .navbar-nav .btn {
+    width: 100%;
+    margin-top: 0.5rem;
+  }
+}
+
+@media (max-width: 767.98px) {
+  .content-wrapper {
+    padding-top: 0.25rem;
+  }
+
+  .dc-global-search {
+    min-width: 0;
+    width: 100%;
+  }
+
+  .main-footer {
+    text-align: center;
+  }
+
+  .main-footer .float-right {
+    float: none !important;
+    display: block !important;
+    margin-top: 0.35rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}

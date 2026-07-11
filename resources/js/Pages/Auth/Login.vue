@@ -1,221 +1,222 @@
-<script setup lang="ts">
-import { ref } from "vue";
-import { Head, useForm } from '@inertiajs/vue3';
-import { route } from 'ziggy-js';
-import AuthLayout from "../../Layouts/AuthLayout.vue";
+<script setup>
+import { Head, Link, useForm } from '@inertiajs/vue3';
+import AuthLayout from '@/Layouts/AuthLayout.vue';
 
-const activeTab = ref<"login" | "register">("login");
-const isLoading = ref(false);
-
-const loginForm = useForm({
-    email: "",
-    password: ""
+const form = useForm({
+  email: '',
+  password: '',
+  remember: false,
 });
 
-const registerForm = useForm({
-    name: "",
-    email: "",
-    password: "",
-    password_confirmation: ""
-});
+function iniciarSesion() {
+  form.clearErrors();
 
-const handleLogin = () => {
-    isLoading.value = true;
-    loginForm.errors = {};
-    setTimeout(() => {
-        isLoading.value = false;
-        loginForm.post(route('login'), {
-            onFinish: () => loginForm.reset('password'),
-        });
-    }, 800);
-};
-
-const handleRegister = () => {
-    isLoading.value = true;
-    setTimeout(() => {
-        registerForm.post(route('register'), {
-            onFinish: () => registerForm.reset('password'),
-        });
-        isLoading.value = false;
-        // activeTab.value = "login";
-    }, 1000);
-};
+  form.post(route('login'), {
+    preserveScroll: true,
+    onFinish: () => form.reset('password'),
+  });
+}
 </script>
 
 <template>
+  <Head title="Iniciar sesión" />
 
-    <Head title="Iniciar Sesión" />
-    <AuthLayout>
-        <div class="login-section d-flex justify-content-center align-items-center">
-            <div class="card login-card p-4" style="width: 400px;">
+  <AuthLayout>
+    <main
+      class="login-section d-flex justify-content-center align-items-center"
+      aria-labelledby="login-title"
+    >
+      <div class="container">
+        <div class="row justify-content-center">
+          <div class="col-12 col-sm-10 col-md-7 col-lg-5 col-xl-4">
+            <section class="card login-card p-4">
+              <div class="text-center mb-3">
+                <Link
+                  href="/"
+                  class="login-brand"
+                  aria-label="Volver a la página principal"
+                >
+                  <i
+                    class="fas fa-truck text-warning mr-2"
+                    aria-hidden="true"
+                  ></i>
+                  Distribuidora Carla
+                </Link>
+              </div>
 
-                <div class="text-center mb-2">
-                    <a class="navbar-brand" style="text-decoration: none; color: #ffc107;" href="#"><i
-                            class="fa fa-truck text-warning"></i>
-                        DISTRIBUIDORA CARLA</a>
+              <header class="login-header mb-3">
+                <h1
+                  id="login-title"
+                  class="h4 font-weight-bold mb-2"
+                >
+                  Iniciar sesión
+                </h1>
+
+                <p class="text-muted mb-0">
+                  Ingrese sus credenciales para acceder al sistema.
+                </p>
+              </header>
+
+              <div
+                v-if="form.hasErrors"
+                class="alert alert-danger"
+                role="alert"
+                aria-live="assertive"
+              >
+                Revise los datos marcados e intente nuevamente.
+              </div>
+
+              <form
+                novalidate
+                @submit.prevent="iniciarSesion"
+              >
+                <div class="form-group">
+                  <label for="email">
+                    Correo electrónico
+                  </label>
+
+                  <input
+                    id="email"
+                    v-model.trim="form.email"
+                    type="email"
+                    class="form-control"
+                    :class="{ 'is-invalid': form.errors.email }"
+                    placeholder="nombre@ejemplo.com"
+                    autocomplete="username"
+                    inputmode="email"
+                    required
+                    autofocus
+                    :disabled="form.processing"
+                    :aria-invalid="Boolean(form.errors.email)"
+                    aria-describedby="email-error"
+                  >
+
+                  <div
+                    v-if="form.errors.email"
+                    id="email-error"
+                    class="invalid-feedback"
+                  >
+                    {{ form.errors.email }}
+                  </div>
                 </div>
-                <!-- Header -->
-                <div class="login-header mb-3">
-                    <h4 class="fw-bold">
-                        {{ activeTab === 'login' ? 'Iniciar Sesión' : 'Crear Cuenta Nueva' }}</h4>
+
+                <div class="form-group">
+                  <label for="password">
+                    Contraseña
+                  </label>
+
+                  <input
+                    id="password"
+                    v-model="form.password"
+                    type="password"
+                    class="form-control"
+                    :class="{ 'is-invalid': form.errors.password }"
+                    autocomplete="current-password"
+                    required
+                    :disabled="form.processing"
+                    :aria-invalid="Boolean(form.errors.password)"
+                    aria-describedby="password-error"
+                  >
+
+                  <div
+                    v-if="form.errors.password"
+                    id="password-error"
+                    class="invalid-feedback"
+                  >
+                    {{ form.errors.password }}
+                  </div>
                 </div>
 
-                <!-- LOGIN FORM -->
-                <form v-if="activeTab === 'login'" @submit.prevent="handleLogin">
+                <div class="custom-control custom-checkbox mb-3">
+                  <input
+                    id="remember"
+                    v-model="form.remember"
+                    type="checkbox"
+                    class="custom-control-input"
+                    :disabled="form.processing"
+                  >
 
-                    <div v-if="loginForm.errors" class="text-danger text-sm mb-2 text-center">{{ loginForm.errors.email
-                        }}
-                    </div>
+                  <label
+                    class="custom-control-label"
+                    for="remember"
+                  >
+                    Mantener sesión iniciada
+                  </label>
+                </div>
 
-                    <div class="mb-3">
-                        <label class="form-label text-muted small">Correo Electrónico</label>
-                        <input type="email" class="form-control" v-model="loginForm.email"
-                            placeholder="nombre@ejemplo.com" required>
-                    </div>
+                <button
+                  type="submit"
+                  class="btn btn-warning btn-block"
+                  :disabled="form.processing"
+                >
+                  <span
+                    v-if="form.processing"
+                    class="spinner-border spinner-border-sm mr-2"
+                    role="status"
+                    aria-hidden="true"
+                  ></span>
 
-                    <div class="mb-3">
-                        <label class="form-label text-muted small">Contraseña</label>
-                        <input type="password" class="form-control" v-model="loginForm.password" required>
-                        <div v-if="loginForm.errors.password" class="text-danger text-sm">{{ loginForm.errors.password
-                            }}</div>
-                    </div>
+                  {{
+                    form.processing
+                      ? 'Ingresando...'
+                      : 'Ingresar'
+                  }}
+                </button>
 
-                    <button type="submit" class="btn btn-warning w-100 my-4" :disabled="isLoading">
-                        {{ isLoading ? 'Entrando...' : 'Entrar' }}
-                    </button>
-
-                    <!-- <div class="text-center">
-                        <small class="text-muted">¿No tienes cuenta?
-                            <a href="#" @click.prevent="activeTab = 'register'" class="text-warning fw-bold">Regístrate
-                                aquí</a>
-                        </small>
-                    </div> -->
-                </form>
-
-                <!-- REGISTER FORM -->
-                <form v-else @submit.prevent="handleRegister">
-                    <div class="mb-3">
-                        <label class="form-label text-muted small">Nombre Completo</label>
-                        <input type="text" class="form-control" v-model="registerForm.name" placeholder="Tu nombre"
-                            required>
-                        <div v-if="registerForm.errors.name" class="text-danger text-sm">{{ registerForm.errors.name }}
-                        </div>
-                    </div>
-
-                    <div class="mb-3">
-                        <label class="form-label text-muted small">Correo Electrónico</label>
-                        <input type="email" class="form-control" v-model="registerForm.email"
-                            placeholder="nombre@ejemplo.com" required>
-                        <div v-if="registerForm.errors.email" class="text-danger text-sm">{{ registerForm.errors.email
-                            }}</div>
-                    </div>
-
-                    <div class="mb-3">
-                        <label class="form-label text-muted small">Contraseña</label>
-                        <input type="password" class="form-control" v-model="registerForm.password" required>
-                        <div v-if="registerForm.errors.password" class="text-danger text-sm">{{
-                            registerForm.errors.password }}
-                        </div>
-                    </div>
-
-                    <div class="mb-3">
-                        <label class="form-label text-muted small">Confirmar Contraseña</label>
-                        <input type="password" class="form-control" v-model="registerForm.password_confirmation"
-                            required>
-                        <div v-if="registerForm.errors.password_confirmation" class="text-danger text-sm">{{
-                            registerForm.errors.password_confirmation }}
-                        </div>
-                    </div>
-
-                    <button type="submit" class="btn btn-warning w-100 my-4" :disabled="isLoading">
-                        {{ isLoading ? 'Registrando...' : 'Crear Cuenta' }}
-                    </button>
-
-                    <div class="text-center">
-                        <small class="text-muted">¿Ya eres cliente?
-                            <a href="#" @click.prevent="activeTab = 'login'" class="text-warning fw-bold">Inicia sesión</a>
-                        </small>
-                    </div>
-                </form>
-            </div>
+                <div class="text-center mt-4">
+                  <Link
+                    href="/"
+                    class="text-muted"
+                  >
+                    <i
+                      class="fas fa-arrow-left mr-1"
+                      aria-hidden="true"
+                    ></i>
+                    Volver a la página principal
+                  </Link>
+                </div>
+              </form>
+            </section>
+          </div>
         </div>
-    </AuthLayout>
+      </div>
+    </main>
+  </AuthLayout>
 </template>
 
-
-<style>
-/* --- Incluye tus estilos proporcionados --- */
-:root {
-    --primary-color: #00bcd4;
-    --primary-dark: #008ba3;
-    --secondary-color: #1a252f;
-    --light-bg: #f8f9fa;
-    --text-muted: #6c757d;
-}
-
-body {
-    font-family: 'Open Sans', sans-serif;
-    color: var(--secondary-color);
-    overflow-x: hidden;
-}
-
-h1,
-h2,
-h3,
-h4,
-h5,
-h6,
-.navbar-brand {
-    font-family: 'Montserrat', sans-serif;
-    letter-spacing: -0.5px;
-}
-
-.text-warning {
-    color: #ffc107;
-}
-
-.bg-cyan {
-    background-color: #ffc107;
-}
-
-.btn-warning {
-    background-color: #ffc107;
-    border-color: #ffc107;
-    border-radius: 30px;
-    padding: 10px 30px;
-    transition: all 0.3s;
-    font-weight: 600;
-}
-
-.btn-warning:hover {
-    background-color: var(--primary-dark);
-    border-color: var(--primary-dark);
-    transform: translateY(-2px);
-}
-
-.btn-outline-light {
-    border-radius: 30px;
-}
-
+<style scoped>
 .login-section {
-    background-color: var(--light-bg);
-    padding: 80px 0;
-    min-height: calc(100vh - 58px);
-    display: flex;
-    align-items: center;
+  min-height: calc(100vh - 74px);
+  padding: 3rem 0;
+  background:
+    linear-gradient(
+      135deg,
+      rgba(25, 34, 45, 0.96),
+      rgba(38, 50, 56, 0.90)
+    );
 }
 
 .login-card {
-    border: none;
-    border-radius: 20px;
-    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.1);
-    overflow: hidden;
-    color: var(--secondary-color);
+  border: 0;
+  border-radius: 1rem;
+  box-shadow: 0 1.25rem 3rem rgba(0, 0, 0, 0.22);
+}
+
+.login-brand {
+  color: #1f2937;
+  font-size: 1.1rem;
+  font-weight: 700;
+  text-decoration: none;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+}
+
+.login-brand:hover {
+  color: #0f766e;
+  text-decoration: none;
 }
 
 .login-header {
-    padding: 30px;
-    text-align: center;
-    transition: background-color 0.3s;
+  text-align: center;
 }
 </style>

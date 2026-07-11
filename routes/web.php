@@ -199,18 +199,11 @@ Route::middleware('auth')->group(function (): void {
         ])
         ->name('planes.pedido.pagarCuota');
 
-    Route::post('/pedidos/{pedido}/pagar-cuota-manual', [PlanPagoController::class, 'registrarPagoCuotaManual'])
-        ->middleware([
-            'permiso:Cuota,modificar',
-            'permiso:Pago,agregar',
-        ])
-        ->name('planes.pedido.pagarCuotaManual');
-
-    Route::get('/pedidos/{pedido}/pagar-qr', [PlanPagoController::class, 'pagarQR'])
+    Route::post('/pedidos/{pedido}/pagar-qr', [PlanPagoController::class, 'pagarQR'])
         ->middleware('permiso:Pago,agregar')
         ->name('planes.pedido.pagarQR');
 
-    Route::get('/cuotas/{cuota}/pagar-qr', [PlanPagoController::class, 'pagarCuota2'])
+    Route::post('/cuotas/{cuota}/pagar-qr', [PlanPagoController::class, 'pagarCuota2'])
         ->middleware([
             'permiso:Cuota,modificar',
             'permiso:Pago,agregar',

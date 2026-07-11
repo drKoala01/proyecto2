@@ -221,146 +221,6 @@ class PlanPagoController extends Controller
         );
     }
 
-    public function registrarPagoCuotaManual(
-        Request $request,
-        Pedido $pedido
-    ): RedirectResponse {
-        $request->merge([
-            'tipo_pago' => is_string($request->input('tipo_pago'))
-                ? mb_strtolower(trim($request->input('tipo_pago')))
-                : $request->input('tipo_pago'),
-            'observacion' => $this->normalizarTexto(
-                $request->input('observacion')
-            ),
-        ]);
-
-        $data = $request->validate(
-            [
-                'cuota_id' => [
-                    'bail',
-                    'required',
-                    'integer',
-                    Rule::exists('cuotas', 'id')->where(
-                        fn ($query) => $query->where('state', 'a')
-                    ),
-                ],
-                'fecha_pago' => [
-                    'nullable',
-                    'date_format:Y-m-d',
-                    'before_or_equal:today',
-                ],
-                'tipo_pago' => [
-                    'bail',
-                    'required',
-                    'string',
-                    Rule::in([
-                        'efectivo',
-                        'transferencia',
-                        'tarjeta',
-                    ]),
-                ],
-                'observacion' => [
-                    'nullable',
-                    'string',
-                    'max:255',
-                ],
-            ],
-            [
-                'cuota_id.required' =>
-                    'Debe seleccionar una cuota pendiente.',
-                'cuota_id.integer' =>
-                    'La cuota seleccionada no es válida.',
-                'cuota_id.exists' =>
-                    'La cuota seleccionada no existe o está inactiva.',
-                'fecha_pago.date_format' =>
-                    'La fecha del pago no tiene un formato válido.',
-                'fecha_pago.before_or_equal' =>
-                    'La fecha del pago no puede ser posterior a hoy.',
-                'tipo_pago.required' =>
-                    'Debe seleccionar el método de pago.',
-                'tipo_pago.in' =>
-                    'El método de pago seleccionado no es válido.',
-                'observacion.string' =>
-                    'La observación debe ser texto.',
-                'observacion.max' =>
-                    'La observación no debe superar los 255 caracteres.',
-            ]
-        );
-
-        $cuota = Cuota::query()
-            ->with('planPago')
-            ->where('state', 'a')
-            ->findOrFail((int) $data['cuota_id']);
-
-        if (
-            ! $cuota->planPago
-            || $cuota->planPago->state !== 'a'
-            || (int) $cuota->planPago->id_pedido !== (int) $pedido->id
-        ) {
-            throw ValidationException::withMessages([
-                'cuota_id' =>
-                    'La cuota seleccionada no pertenece al pedido indicado.',
-            ]);
-        }
-
-        $fechaPago = $data['fecha_pago'] ?? now()->toDateString();
-
-        if (
-            Carbon::parse($fechaPago)->lt(
-                Carbon::parse($cuota->planPago->fecha_inicio)
-            )
-        ) {
-            throw ValidationException::withMessages([
-                'fecha_pago' =>
-                    'La fecha del pago no puede ser anterior al inicio del plan.',
-            ]);
-        }
-
-        $this->planPagoService->registrarPagoCuota(
-            (int) $cuota->id,
-            (int) $pedido->id,
-            $data['tipo_pago'],
-            $data['observacion'] ?? null
-        );
-
-        /*
-         * El servicio existente registra el pago con la fecha actual.
-         * Si el formulario envía otra fecha válida, la aplicamos de forma
-         * consistente al pago y a la cuota recién confirmados.
-         */
-        if ($fechaPago !== now()->toDateString()) {
-            DB::transaction(function () use ($cuota, $fechaPago): void {
-                $cuotaBloqueada = Cuota::query()
-                    ->whereKey($cuota->id)
-                    ->lockForUpdate()
-                    ->firstOrFail();
-
-                $pago = Pago::query()
-                    ->where('id_cuota', $cuotaBloqueada->id)
-                    ->where('state', 'a')
-                    ->where('estado_pago', 'pagado')
-                    ->orderByDesc('id')
-                    ->lockForUpdate()
-                    ->first();
-
-                if ($pago) {
-                    $pago->update(['fecha_pago' => $fechaPago]);
-                }
-
-                $cuotaBloqueada->update(['fecha_pago' => $fechaPago]);
-
-                $this->planPagoService->sincronizarPlan(
-                    (int) $cuotaBloqueada->id_plan_pago
-                );
-            }, 3);
-        }
-
-        return to_route('pedido.index')->with(
-            'success',
-            'Pago de cuota registrado correctamente.'
-        );
-    }
-
     public function pagarCuota(
         Request $request,
         Pedido $pedido
@@ -424,8 +284,9 @@ class PlanPagoController extends Controller
         ]);
     }
 
-    public function pagarQR(Pedido $pedido): Response|RedirectResponse
-    {
+    public function pagarQR(
+        Pedido $pedido
+    ): Response|RedirectResponse {
         $pedido = Pedido::query()
             ->with([
                 'cliente',
@@ -436,79 +297,53 @@ class PlanPagoController extends Controller
             ->where('state', 'a')
             ->findOrFail($pedido->id);
 
-        $estadoPedido = mb_strtolower(
-            trim((string) $pedido->estado_pedido)
-        );
-
-        if (in_array($estadoPedido, ['cancelado', 'anulado'], true)) {
-            return back()->withErrors([
-                'tipo_pago' =>
-                    'No se puede generar un QR para un pedido cancelado o anulado.',
-            ]);
-        }
-
-        if ($pedido->planPago()->where('state', 'a')->exists()) {
-            return back()->withErrors([
-                'tipo_pago' =>
-                    'Este pedido tiene un plan activo. Debe pagar una cuota específica.',
-            ]);
-        }
-
-        $totalPagado = (float) Pago::query()
-            ->where('id_pedido', $pedido->id)
-            ->whereNull('id_cuota')
-            ->where('state', 'a')
-            ->where('estado_pago', 'pagado')
-            ->sum('monto');
-
-        $saldo = round(
-            max(0, (float) $pedido->total - $totalPagado),
-            2
-        );
-
-        if ($saldo <= 0) {
-            return back()->withErrors([
-                'monto' =>
-                    'El pedido ya se encuentra completamente pagado.',
-            ]);
-        }
-
-        $resultado = [
-            'qrBase64' => null,
-            'transactionId' => null,
-        ];
-
         try {
-            $resultado = $this->pagoService->generarQrPedido($pedido);
-
-            $pedido->update([
-                'pagofacil_transaction_id' =>
-                    $resultado['transactionId'] ?? null,
-            ]);
+            $resultado = $this->pagoService
+                ->generarQrPedido($pedido);
+        } catch (ValidationException $exception) {
+            return back()
+                ->withErrors($exception->errors())
+                ->withInput();
         } catch (\Throwable $exception) {
-            Log::error('No se pudo generar el QR del pedido.', [
-                'pedido_id' => $pedido->id,
-                'exception' => $exception,
-            ]);
+            Log::error(
+                'No se pudo generar el QR del pedido.',
+                [
+                    'pedido_id' => $pedido->id,
+                    'exception' => $exception->getMessage(),
+                ]
+            );
 
             return back()->withErrors([
                 'error' =>
-                    'No fue posible conectar con PagoFácil. Intente nuevamente.',
+                    'No fue posible conectar con PagoFácil. Revise la configuración e intente nuevamente.',
             ]);
         }
 
-        return Inertia::render('Pedido/ShowQrPedido', [
-            'pedido' => $pedido->fresh([
-                'cliente',
-                'detalles.producto',
-                'pagos',
-                'planPago.cuotas',
-            ]),
-            'qrImage' => $resultado['qrBase64'] ?? null,
-            'callbackUrl' => config('services.pagofacil.callback_url')
-                ?: route('pagofacil.callback'),
-            'montoPrueba' => $this->pagoService->montoPrueba(),
-        ]);
+        return Inertia::render(
+            'Pedido/ShowQrPedido',
+            [
+                'pedido' => $pedido->fresh([
+                    'cliente',
+                    'detalles.producto',
+                    'pagos',
+                    'planPago.cuotas',
+                ]),
+                'qrImage' =>
+                    $resultado['qrBase64'] ?? null,
+                'montoQr' => (float) (
+                    $resultado['montoSolicitado']
+                    ?? 0
+                ),
+                'montoObjetivo' => (float) (
+                    $resultado['montoObjetivo']
+                    ?? 0
+                ),
+                'modoPago' =>
+                    $resultado['modo'] ?? 'real',
+                'paymentNumber' =>
+                    $resultado['paymentNumber'] ?? '',
+            ]
+        );
     }
 
     public function pagarCuota2(
@@ -519,71 +354,50 @@ class PlanPagoController extends Controller
             ->where('state', 'a')
             ->findOrFail($cuota->id);
 
-        if (
-            ! $cuota->planPago
-            || $cuota->planPago->state !== 'a'
-            || ! $cuota->planPago->pedido
-            || $cuota->planPago->pedido->state !== 'a'
-        ) {
-            return back()->withErrors([
-                'cuota_id' =>
-                    'La cuota no pertenece a un plan y pedido activos.',
-            ]);
-        }
-
-        if (
-            ! in_array(
-                mb_strtolower((string) $cuota->estado_cuota),
-                ['pendiente', 'vencido'],
-                true
-            )
-        ) {
-            return back()->withErrors([
-                'cuota_id' =>
-                    'La cuota seleccionada no está pendiente de pago.',
-            ]);
-        }
-
-        if ((float) $cuota->monto <= 0) {
-            return back()->withErrors([
-                'cuota_id' =>
-                    'La cuota debe tener un monto mayor a cero.',
-            ]);
-        }
-
-        $resultado = [
-            'qrBase64' => null,
-            'transactionId' => null,
-        ];
-
         try {
-            $resultado = $this->pagoService->generarQrParaCuota($cuota);
-
-            $cuota->update([
-                'pagofacil_transaction_id' =>
-                    $resultado['transactionId'] ?? null,
-            ]);
+            $resultado = $this->pagoService
+                ->generarQrParaCuota($cuota);
+        } catch (ValidationException $exception) {
+            return back()
+                ->withErrors($exception->errors())
+                ->withInput();
         } catch (\Throwable $exception) {
-            Log::error('No se pudo generar el QR de la cuota.', [
-                'cuota_id' => $cuota->id,
-                'exception' => $exception,
-            ]);
+            Log::error(
+                'No se pudo generar el QR de la cuota.',
+                [
+                    'cuota_id' => $cuota->id,
+                    'exception' => $exception->getMessage(),
+                ]
+            );
 
             return back()->withErrors([
                 'error' =>
-                    'No fue posible conectar con PagoFácil. Intente nuevamente.',
+                    'No fue posible conectar con PagoFácil. Revise la configuración e intente nuevamente.',
             ]);
         }
 
-        return Inertia::render('Pedido/ShowQrCuota', [
-            'cuota' => $cuota->fresh(
-                'planPago.pedido.cliente'
-            ),
-            'qrImage' => $resultado['qrBase64'] ?? null,
-            'callbackUrl' => config('services.pagofacil.callback_url')
-                ?: route('pagofacil.callback'),
-            'montoPrueba' => $this->pagoService->montoPrueba(),
-        ]);
+        return Inertia::render(
+            'Pedido/ShowQrCuota',
+            [
+                'cuota' => $cuota->fresh(
+                    'planPago.pedido.cliente'
+                ),
+                'qrImage' =>
+                    $resultado['qrBase64'] ?? null,
+                'montoQr' => (float) (
+                    $resultado['montoSolicitado']
+                    ?? 0
+                ),
+                'montoObjetivo' => (float) (
+                    $resultado['montoObjetivo']
+                    ?? 0
+                ),
+                'modoPago' =>
+                    $resultado['modo'] ?? 'real',
+                'paymentNumber' =>
+                    $resultado['paymentNumber'] ?? '',
+            ]
+        );
     }
 
     public function update(

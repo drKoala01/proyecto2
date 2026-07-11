@@ -13,6 +13,7 @@ const userEstilo = computed(() => user.value ? user.value.estilo : null);
 const openMenu = ref(null);
 const fontSize = ref(localStorage.getItem('dc-font-size') || 'normal');
 const highContrast = ref(localStorage.getItem('dc-high-contrast') === '1');
+const logoUrl = '/logo.png';
 
 const can = (funcionalidad) => {
   return page.props.auth.privilegios?.[funcionalidad]?.leer;
@@ -172,6 +173,18 @@ const form = useForm({
 });
 
 const realizarBusqueda = () => {
+  form.buscar = String(form.buscar || '').trim();
+
+  if (!form.buscar) {
+    form.setError(
+      'buscar',
+      'Escriba un término para realizar la búsqueda.',
+    );
+    return;
+  }
+
+  form.clearErrors('buscar');
+
   form.get(route('reportes.buscar'), {
     preserveState: false,
     replace: true,
@@ -184,33 +197,71 @@ const logout = () => {
 </script>
 
 <template>
+  <a
+    href="#main-content"
+    class="dc-skip-link"
+  >
+    Saltar al contenido principal
+  </a>
+
   <div class="wrapper">
     <div class="preloader flex-column justify-content-center align-items-center" v-if="false">
-      <img class="animation__shake" :src="`${page.props.assetUrl}/logo.png`" alt="A" height="60" width="60">
+      <img class="animation__shake" :src="logoUrl" alt="A" height="60" width="60">
     </div>
 
-    <nav class="main-header navbar navbar-expand navbar-white navbar-light">
+    <nav
+      class="main-header navbar navbar-expand navbar-white navbar-light"
+      aria-label="Navegación principal"
+    >
       <ul class="navbar-nav">
         <li class="nav-item">
-          <a class="nav-link" data-widget="pushmenu" href="#" role="button"><i class="fas fa-bars"></i></a>
+          <a
+            class="nav-link"
+            data-widget="pushmenu"
+            href="#"
+            role="button"
+            aria-label="Abrir o cerrar menú lateral"
+            title="Menú lateral"
+          >
+            <i class="fas fa-bars" aria-hidden="true"></i>
+          </a>
         </li>
         <li class="nav-item d-none d-sm-inline-block">
           <Link :href="route('dashboard')" class="nav-link">Principal</Link>
         </li>
         <li class="nav-item d-none d-sm-inline-block">
-          <a href="#" class="nav-link">Distribuidora</a>
+          <a
+            href="/"
+            class="nav-link"
+            target="_blank"
+            rel="noopener noreferrer"
+            title="Abrir el sitio público en una pestaña nueva"
+          >
+            Sitio público
+          </a>
         </li>
       </ul>
 
       <ul class="navbar-nav ml-auto">
         <li class="nav-item d-none d-md-block mr-2">
           <form class="form-inline" @submit.prevent="realizarBusqueda">
-            <div class="input-group input-group-sm">
+            <div class="input-group input-group-sm dc-global-search">
               <input class="form-control" type="search" name="buscar" placeholder="Buscar productos, pedidos, pagos, usuarios..."
-                v-model="form.buscar" aria-label="Buscar" :disabled="form.processing">
+                v-model="form.buscar"
+                aria-label="Buscar en el sistema"
+                autocomplete="off"
+                :class="{ 'is-invalid': form.errors.buscar }"
+                :disabled="form.processing"
+              >
               <div class="input-group-append">
-                <button class="btn btn-primary" type="submit">
-                  <i class="fas fa-search"></i>
+                <button
+                  class="btn btn-primary"
+                  type="submit"
+                  aria-label="Ejecutar búsqueda"
+                  title="Buscar"
+                  :disabled="form.processing"
+                >
+                  <i class="fas fa-search" aria-hidden="true"></i>
                 </button>
               </div>
             </div>
@@ -218,7 +269,14 @@ const logout = () => {
         </li>
 
         <li class="nav-item dropdown">
-          <a class="nav-link dropdown-toggle" data-toggle="dropdown" href="#">
+          <a
+            class="nav-link dropdown-toggle"
+            data-toggle="dropdown"
+            href="#"
+            role="button"
+            aria-haspopup="true"
+            aria-label="Opciones de la cuenta"
+          >
             {{ user ? user.email : 'Invitado' }}
           </a>
           <div class="dropdown-menu dropdown-menu-lg dropdown-menu-right">
@@ -229,7 +287,15 @@ const logout = () => {
         </li>
 
         <li class="nav-item dropdown">
-          <a class="nav-link dropdown-toggle" data-toggle="dropdown" href="#">Temas</a>
+          <a
+            class="nav-link dropdown-toggle"
+            data-toggle="dropdown"
+            href="#"
+            role="button"
+            aria-haspopup="true"
+          >
+            Temas
+          </a>
           <div class="dropdown-menu dropdown-menu-right">
             <Link :href="route('cargarEstilo', { estilo: '1' })" class="dropdown-item">Jóvenes</Link>
             <Link :href="route('cargarEstilo', { estilo: '2' })" class="dropdown-item">Adultos / Día</Link>
@@ -240,7 +306,15 @@ const logout = () => {
         </li>
 
         <li class="nav-item dropdown">
-          <a class="nav-link dropdown-toggle" data-toggle="dropdown" href="#">Accesibilidad</a>
+          <a
+            class="nav-link dropdown-toggle"
+            data-toggle="dropdown"
+            href="#"
+            role="button"
+            aria-haspopup="true"
+          >
+            Accesibilidad
+          </a>
           <div class="dropdown-menu dropdown-menu-right">
             <button class="dropdown-item" type="button" @click="cambiarTamanoLetra('small')">Letra pequeña</button>
             <button class="dropdown-item" type="button" @click="cambiarTamanoLetra('normal')">Letra normal</button>
@@ -253,8 +327,18 @@ const logout = () => {
         </li>
 
         <li class="nav-item">
-          <a class="nav-link" data-widget="fullscreen" href="#" role="button">
-            <i class="fas fa-expand-arrows-alt"></i>
+          <a
+            class="nav-link"
+            data-widget="fullscreen"
+            href="#"
+            role="button"
+            aria-label="Activar pantalla completa"
+            title="Pantalla completa"
+          >
+            <i
+              class="fas fa-expand-arrows-alt"
+              aria-hidden="true"
+            ></i>
           </a>
         </li>
       </ul>
@@ -262,7 +346,7 @@ const logout = () => {
 
     <aside class="main-sidebar sidebar-dark-primary elevation-4">
       <Link :href="route('dashboard')" class="brand-link" style="text-decoration: none;">
-        <img :src="`${page.props.assetUrl}/logo.png`" alt="DC" class="brand-image img-circle elevation-3" style="opacity: .8">
+        <img :src="logoUrl" alt="DC" class="brand-image img-circle elevation-3" style="opacity: .8">
         <span><b>Distribuidora Carla</b></span>
       </Link>
 
@@ -321,7 +405,11 @@ const logout = () => {
       </div>
     </aside>
 
-    <div class="content-wrapper">
+    <main
+      id="main-content"
+      class="content-wrapper"
+      tabindex="-1"
+    >
       <br>
       <section class="content">
         <div class="container-fluid">
@@ -344,7 +432,7 @@ const logout = () => {
           <div class="app"><slot /></div>
         </div>
       </section>
-    </div>
+    </main>
 
     <Footer />
 

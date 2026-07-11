@@ -113,7 +113,7 @@ watch(
     form.cuota_id = null;
     form.fecha_pago = hoyLocal();
     form.monto = saldoPendiente.value;
-    form.tipo_pago = 'efectivo';
+    form.tipo_pago = pedido.plan_pago ? 'qr' : 'efectivo';
     form.estado_pago = 'pagado';
     form.observacion = '';
   },
@@ -284,7 +284,6 @@ function validarPagoCuota() {
   form.clearErrors();
 
   if (!validarFecha()) return false;
-  if (!validarObservacion()) return false;
 
   if (
     !form.cuota_id
@@ -297,17 +296,10 @@ function validarPagoCuota() {
     return false;
   }
 
-  if (
-    ![
-      'efectivo',
-      'transferencia',
-      'tarjeta',
-      'qr',
-    ].includes(form.tipo_pago)
-  ) {
+  if (form.tipo_pago !== 'qr') {
     form.setError(
       'tipo_pago',
-      'Debe seleccionar un método de pago válido.',
+      'Las cuotas solo pueden pagarse mediante QR PagoFácil.',
     );
     return false;
   }
@@ -333,27 +325,14 @@ function submit() {
   form.transform(payload);
 
   if (tienePlan.value) {
+    form.tipo_pago = 'qr';
+
     if (!validarPagoCuota()) return;
-
-    if (form.tipo_pago === 'qr') {
-      form.get(
-        route(
-          'planes.cuota.pagarQR',
-          form.cuota_id,
-        ),
-        {
-          preserveScroll: true,
-          onSuccess: () => cerrarModal(),
-        },
-      );
-
-      return;
-    }
 
     form.post(
       route(
-        'planes.pedido.pagarCuotaManual',
-        props.pedido.id,
+        'planes.cuota.pagarQR',
+        form.cuota_id,
       ),
       {
         preserveScroll: true,
@@ -367,7 +346,7 @@ function submit() {
   if (!validarPagoDirecto()) return;
 
   if (form.tipo_pago === 'qr') {
-    form.get(
+    form.post(
       route(
         'planes.pedido.pagarQR',
         props.pedido.id,
@@ -582,8 +561,8 @@ function submit() {
             </h5>
 
             <div class="alert alert-info py-2">
-              Cada cuota puede pagarse mediante efectivo,
-              transferencia, tarjeta o QR PagoFácil.
+              Las cuotas de este plan se pagan exclusivamente
+              mediante QR PagoFácil.
             </div>
 
             <div class="table-responsive">
@@ -696,33 +675,13 @@ function submit() {
                 Método de pago
               </label>
 
-              <select
+              <input
                 id="metodo_pago_cuota"
-                v-model="form.tipo_pago"
-                class="form-select"
-                :class="{
-                  'is-invalid':
-                    form.errors.tipo_pago,
-                }"
-                :disabled="
-                  form.processing
-                  || cuotasPendientes.length === 0
-                "
-                required
-              >
-                <option value="efectivo">
-                  Efectivo
-                </option>
-                <option value="transferencia">
-                  Transferencia
-                </option>
-                <option value="tarjeta">
-                  Tarjeta
-                </option>
-                <option value="qr">
-                  QR PagoFácil
-                </option>
-              </select>
+                type="text"
+                class="form-control"
+                value="QR PagoFácil"
+                readonly
+              />
 
               <div
                 v-if="form.errors.tipo_pago"
@@ -963,11 +922,7 @@ function submit() {
             ></span>
 
             <template v-if="tienePlan">
-              {{
-                form.tipo_pago === 'qr'
-                  ? 'Generar QR de cuota'
-                  : 'Registrar pago de cuota'
-              }}
+              Generar QR de cuota
             </template>
 
             <template v-else>

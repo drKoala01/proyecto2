@@ -11,6 +11,28 @@ const categorias = [
 
 const page = usePage();
 
+const usuarioAutenticado = computed(() => (
+  Boolean(page.props.auth?.user)
+));
+
+const accesoHref = computed(() => (
+  usuarioAutenticado.value
+    ? route('dashboard')
+    : route('login')
+));
+
+const accesoTexto = computed(() => (
+  usuarioAutenticado.value
+    ? 'Volver al panel'
+    : 'Ingresar al sistema'
+));
+
+const accesoTextoCorto = computed(() => (
+  usuarioAutenticado.value
+    ? 'Ir al panel'
+    : 'Acceder'
+));
+
 const contadorPagina = computed(() => (
   page.props.contadorPagina || {
     nombre: 'Página principal',
@@ -29,20 +51,35 @@ const procesos = [
   <Head title="Distribuidora Carla" />
   <AuthLayout>
     <div class="landing-carla">
-      <nav class="navbar navbar-expand-lg navbar-light fixed-top shadow-sm">
+      <nav
+        class="navbar navbar-expand-lg navbar-light fixed-top shadow-sm"
+        aria-label="Navegación pública"
+      >
         <div class="container">
-          <a class="navbar-brand fw-bold" href="#inicio"><i class="fa fa-truck text-warning me-2"></i>Distribuidora Carla</a>
-          <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav">
+          <a
+            class="navbar-brand fw-bold"
+            href="#inicio"
+            aria-label="Ir al inicio de Distribuidora Carla"
+          ><i class="fa fa-truck text-warning mr-2"></i>Distribuidora Carla</a>
+          <button class="navbar-toggler" type="button"
+            aria-controls="navbarNav"
+            aria-expanded="false"
+            aria-label="Mostrar u ocultar navegación" data-toggle="collapse" data-target="#navbarNav">
             <span class="navbar-toggler-icon"></span>
           </button>
           <div class="collapse navbar-collapse" id="navbarNav">
-            <ul class="navbar-nav ms-auto align-items-center">
+            <ul class="navbar-nav ml-auto align-items-lg-center">
               <li class="nav-item"><a class="nav-link" href="#inicio">Inicio</a></li>
               <li class="nav-item"><a class="nav-link" href="#productos">Productos</a></li>
               <li class="nav-item"><a class="nav-link" href="#gestion">Gestión</a></li>
               <li class="nav-item"><a class="nav-link" href="#contacto">Contacto</a></li>
-              <li class="nav-item ms-lg-3">
-                <Link :href="route('login')" class="btn btn-warning text-dark fw-bold px-4">Ingresar al sistema</Link>
+              <li class="nav-item ml-lg-3">
+                <Link
+                  :href="accesoHref"
+                  class="btn btn-warning text-dark fw-bold px-4"
+                >
+                  {{ accesoTexto }}
+                </Link>
               </li>
             </ul>
           </div>
@@ -58,8 +95,13 @@ const procesos = [
               <p class="lead mb-4 text-white-75">
                 Sistema web para administrar la operación integral de Distribuidora Carla: compras, inventario, pedidos, entregas, pagos, planes de pago y reportes.
               </p>
-              <div class="d-flex gap-3 flex-wrap">
-                <Link :href="route('login')" class="btn btn-warning btn-lg text-dark fw-bold px-5">Acceder</Link>
+              <div class="d-flex dc-flex-gap-3 flex-wrap">
+                <Link
+                  :href="accesoHref"
+                  class="btn btn-warning btn-lg text-dark fw-bold px-5"
+                >
+                  {{ accesoTextoCorto }}
+                </Link>
                 <a href="#gestion" class="btn btn-outline-light btn-lg px-5">Ver módulos</a>
               </div>
             </div>
@@ -82,8 +124,8 @@ const procesos = [
             <h2 class="fw-bold">Líneas de productos para distribución</h2>
             <p class="text-muted">Organiza categorías, marcas, unidades de medida, precios y stock mínimo.</p>
           </div>
-          <div class="row g-4">
-            <div class="col-md-4" v-for="(cat, index) in categorias" :key="index">
+          <div class="row">
+            <div class="col-md-4 mb-4" v-for="(cat, index) in categorias" :key="index">
               <div class="card h-100 category-card p-4 text-center">
                 <div class="category-icon"><i :class="cat.icon"></i></div>
                 <h4 class="fw-bold">{{ cat.title }}</h4>
@@ -96,13 +138,13 @@ const procesos = [
 
       <section id="gestion" class="section-padding">
         <div class="container">
-          <div class="row align-items-center g-5">
-            <div class="col-lg-6">
+          <div class="row align-items-center">
+            <div class="col-lg-6 mb-4 mb-lg-0">
               <h6 class="text-warning fw-bold text-uppercase">Gestión centralizada</h6>
               <h2 class="fw-bold mb-4">Estructura adaptada al flujo real de una distribuidora</h2>
               <ul class="list-unstyled">
                 <li v-for="item in procesos" :key="item" class="process-item">
-                  <i class="fa fa-check-circle text-warning me-2"></i>{{ item }}
+                  <i class="fa fa-check-circle text-warning mr-2"></i>{{ item }}
                 </li>
               </ul>
             </div>
@@ -128,16 +170,16 @@ const procesos = [
 
       <footer id="contacto" class="bg-dark text-white py-5">
         <div class="container">
-          <div class="row g-4">
-            <div class="col-md-5">
-              <h4 class="fw-bold mb-3"><i class="fa fa-truck text-warning me-2"></i>Distribuidora Carla</h4>
+          <div class="row">
+            <div class="col-md-5 mb-4 mb-md-0">
+              <h4 class="fw-bold mb-3"><i class="fa fa-truck text-warning mr-2"></i>Distribuidora Carla</h4>
               <p class="text-white-50">Soluciones de abastecimiento para tiendas, mercados y negocios.</p>
             </div>
-            <div class="col-md-4">
+            <div class="col-md-4 mb-4 mb-md-0">
               <h5 class="mb-3">Contacto</h5>
-              <p class="text-white-50 mb-1"><i class="fa fa-map-marker-alt me-2"></i>Av. Principal N° 123</p>
-              <p class="text-white-50 mb-1"><i class="fa fa-phone me-2"></i>70000000</p>
-              <p class="text-white-50"><i class="fa fa-envelope me-2"></i>contacto@distribuidoracarla.com</p>
+              <p class="text-white-50 mb-1"><i class="fa fa-map-marker-alt mr-2"></i>Av. Principal N° 123</p>
+              <p class="text-white-50 mb-1"><i class="fa fa-phone mr-2"></i>70000000</p>
+              <p class="text-white-50"><i class="fa fa-envelope mr-2"></i>contacto@distribuidoracarla.com</p>
             </div>
             <div class="col-md-3">
               <h5 class="mb-3">Horario</h5>
@@ -146,12 +188,12 @@ const procesos = [
             </div>
           </div>
           <hr class="border-secondary mt-4">
-          <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 text-white-50 small">
+          <div class="d-flex justify-content-between align-items-center flex-wrap dc-flex-gap-2 text-white-50 small">
             <span>
               &copy; 2026 Distribuidora Carla. Todos los derechos reservados.
             </span>
             <span>
-              <i class="fas fa-eye me-1"></i>
+              <i class="fas fa-eye mr-1"></i>
               {{ contadorPagina.nombre }}:
               <strong>{{ contadorPagina.visitas }}</strong>
               visitas

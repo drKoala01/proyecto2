@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref } from 'vue';
+import { computed, reactive, ref } from 'vue';
 import {
   Head,
   router,
@@ -51,12 +51,47 @@ const matrixForm = useForm({
   permisos: {},
 });
 
+const permissionMatrix = reactive({});
+
 function defaultPermission() {
   return {
     leer: false,
     agregar: false,
     modificar: false,
     borrar: false,
+  };
+}
+
+function toBoolean(value) {
+  if (typeof value === 'boolean') {
+    return value;
+  }
+
+  if (typeof value === 'number') {
+    return value === 1;
+  }
+
+  if (typeof value === 'string') {
+    return [
+      '1',
+      'true',
+      't',
+      'yes',
+      'si',
+      'sí',
+      'on',
+    ].includes(value.trim().toLowerCase());
+  }
+
+  return false;
+}
+
+function normalizePermission(permission = {}) {
+  return {
+    leer: toBoolean(permission.leer),
+    agregar: toBoolean(permission.agregar),
+    modificar: toBoolean(permission.modificar),
+    borrar: toBoolean(permission.borrar),
   };
 }
 
@@ -98,6 +133,12 @@ function closeDelete() {
   deleteError.value = '';
 }
 
+function clearPermissionMatrix() {
+  Object.keys(permissionMatrix).forEach(key => {
+    delete permissionMatrix[key];
+  });
+}
+
 function openPermissions(role) {
   selectedRole.value = role;
 
@@ -108,22 +149,24 @@ function openPermissions(role) {
     ]),
   );
 
-  const permisos = {};
+  const matrizServidor =
+    role.matriz_permisos
+    || role.matrizPermisos
+    || {};
+
+  clearPermissionMatrix();
 
   props.funcionalidades.forEach(funcionalidad => {
     const permission =
-      indexed[funcionalidad]
+      matrizServidor[funcionalidad]
+      || indexed[funcionalidad]
       || defaultPermission();
 
-    permisos[funcionalidad] = {
-      leer: Boolean(permission.leer),
-      agregar: Boolean(permission.agregar),
-      modificar: Boolean(permission.modificar),
-      borrar: Boolean(permission.borrar),
-    };
+    permissionMatrix[funcionalidad] =
+      normalizePermission(permission);
   });
 
-  matrixForm.permisos = permisos;
+  matrixForm.permisos = {};
   matrixForm.clearErrors();
   showPermissions.value = true;
 }
@@ -134,29 +177,40 @@ function closePermissions() {
   showPermissions.value = false;
   selectedRole.value = null;
   matrixForm.clearErrors();
+  clearPermissionMatrix();
 }
 
-function onReadChanged(funcionalidad) {
-  const permission =
-    matrixForm.permisos[funcionalidad];
-
-  if (!permission.leer) {
-    permission.agregar = false;
-    permission.modificar = false;
-    permission.borrar = false;
+function setPermission(
+  funcionalidad,
+  accion,
+  checked,
+) {
+  if (!permissionMatrix[funcionalidad]) {
+    permissionMatrix[funcionalidad] =
+      defaultPermission();
   }
-}
 
-function onWriteChanged(funcionalidad) {
-  const permission =
-    matrixForm.permisos[funcionalidad];
+  permissionMatrix[funcionalidad][accion] =
+    Boolean(checked);
 
   if (
-    permission.agregar
-    || permission.modificar
-    || permission.borrar
+    accion === 'leer'
+    && !permissionMatrix[funcionalidad].leer
   ) {
-    permission.leer = true;
+    permissionMatrix[funcionalidad].agregar =
+      false;
+    permissionMatrix[funcionalidad].modificar =
+      false;
+    permissionMatrix[funcionalidad].borrar =
+      false;
+  }
+
+  if (
+    accion !== 'leer'
+    && permissionMatrix[funcionalidad][accion]
+  ) {
+    permissionMatrix[funcionalidad].leer =
+      true;
   }
 }
 
@@ -244,6 +298,11 @@ function updatePermissions() {
   ) {
     return;
   }
+
+  matrixForm.permisos =
+    JSON.parse(
+      JSON.stringify(permissionMatrix),
+    );
 
   matrixForm.put(
     route(
@@ -612,11 +671,14 @@ function deleteRole() {
 
             <button
               type="button"
-              class="btn-close"
+              class="close"
               :disabled="matrixForm.processing"
-              aria-label="Cerrar"
+              aria-label="Cerrar matriz de acceso"
+              title="Cerrar"
               @click="closePermissions"
-            ></button>
+            >
+              <span aria-hidden="true">&times;</span>
+            </button>
           </div>
 
           <div
@@ -646,63 +708,203 @@ function deleteRole() {
                   <td>{{ funcionalidad }}</td>
 
                   <td class="text-center">
-                    <input
-                      v-model="
-                        matrixForm.permisos[
+                    <button
+                      type="button"
+                      class="permission-toggle"
+                      :class="{
+                        'is-active':
+                          permissionMatrix[
+                            funcionalidad
+                          ]?.leer === true,
+                      }"
+                      :aria-pressed="
+                        permissionMatrix[
                           funcionalidad
-                        ].leer
+                        ]?.leer === true
                       "
-                      type="checkbox"
+                      :aria-label="`Permitir leer en ${funcionalidad}`"
+                      :title="`Permitir leer en ${funcionalidad}`"
                       :disabled="matrixForm.processing"
-                      @change="
-                        onReadChanged(funcionalidad)
+                      @click="
+                        setPermission(
+                          funcionalidad,
+                          'leer',
+                          !permissionMatrix[
+                            funcionalidad
+                          ]?.leer,
+                        )
                       "
-                    />
+                    >
+                      <i
+                        v-if="
+                          permissionMatrix[
+                            funcionalidad
+                          ]?.leer === true
+                        "
+                        class="fas fa-check"
+                        aria-hidden="true"
+                      ></i>
+
+                      <span class="sr-only">
+                        {
+                          permissionMatrix[
+                            funcionalidad
+                          ]?.leer === true
+                            ? 'Activado'
+                            : 'Desactivado'
+                        }
+                      </span>
+                    </button>
                   </td>
 
                   <td class="text-center">
-                    <input
-                      v-model="
-                        matrixForm.permisos[
+                    <button
+                      type="button"
+                      class="permission-toggle"
+                      :class="{
+                        'is-active':
+                          permissionMatrix[
+                            funcionalidad
+                          ]?.agregar === true,
+                      }"
+                      :aria-pressed="
+                        permissionMatrix[
                           funcionalidad
-                        ].agregar
+                        ]?.agregar === true
                       "
-                      type="checkbox"
+                      :aria-label="`Permitir agregar en ${funcionalidad}`"
+                      :title="`Permitir agregar en ${funcionalidad}`"
                       :disabled="matrixForm.processing"
-                      @change="
-                        onWriteChanged(funcionalidad)
+                      @click="
+                        setPermission(
+                          funcionalidad,
+                          'agregar',
+                          !permissionMatrix[
+                            funcionalidad
+                          ]?.agregar,
+                        )
                       "
-                    />
+                    >
+                      <i
+                        v-if="
+                          permissionMatrix[
+                            funcionalidad
+                          ]?.agregar === true
+                        "
+                        class="fas fa-check"
+                        aria-hidden="true"
+                      ></i>
+
+                      <span class="sr-only">
+                        {
+                          permissionMatrix[
+                            funcionalidad
+                          ]?.agregar === true
+                            ? 'Activado'
+                            : 'Desactivado'
+                        }
+                      </span>
+                    </button>
                   </td>
 
                   <td class="text-center">
-                    <input
-                      v-model="
-                        matrixForm.permisos[
+                    <button
+                      type="button"
+                      class="permission-toggle"
+                      :class="{
+                        'is-active':
+                          permissionMatrix[
+                            funcionalidad
+                          ]?.modificar === true,
+                      }"
+                      :aria-pressed="
+                        permissionMatrix[
                           funcionalidad
-                        ].modificar
+                        ]?.modificar === true
                       "
-                      type="checkbox"
+                      :aria-label="`Permitir modificar en ${funcionalidad}`"
+                      :title="`Permitir modificar en ${funcionalidad}`"
                       :disabled="matrixForm.processing"
-                      @change="
-                        onWriteChanged(funcionalidad)
+                      @click="
+                        setPermission(
+                          funcionalidad,
+                          'modificar',
+                          !permissionMatrix[
+                            funcionalidad
+                          ]?.modificar,
+                        )
                       "
-                    />
+                    >
+                      <i
+                        v-if="
+                          permissionMatrix[
+                            funcionalidad
+                          ]?.modificar === true
+                        "
+                        class="fas fa-check"
+                        aria-hidden="true"
+                      ></i>
+
+                      <span class="sr-only">
+                        {
+                          permissionMatrix[
+                            funcionalidad
+                          ]?.modificar === true
+                            ? 'Activado'
+                            : 'Desactivado'
+                        }
+                      </span>
+                    </button>
                   </td>
 
                   <td class="text-center">
-                    <input
-                      v-model="
-                        matrixForm.permisos[
+                    <button
+                      type="button"
+                      class="permission-toggle"
+                      :class="{
+                        'is-active':
+                          permissionMatrix[
+                            funcionalidad
+                          ]?.borrar === true,
+                      }"
+                      :aria-pressed="
+                        permissionMatrix[
                           funcionalidad
-                        ].borrar
+                        ]?.borrar === true
                       "
-                      type="checkbox"
+                      :aria-label="`Permitir eliminar en ${funcionalidad}`"
+                      :title="`Permitir eliminar en ${funcionalidad}`"
                       :disabled="matrixForm.processing"
-                      @change="
-                        onWriteChanged(funcionalidad)
+                      @click="
+                        setPermission(
+                          funcionalidad,
+                          'borrar',
+                          !permissionMatrix[
+                            funcionalidad
+                          ]?.borrar,
+                        )
                       "
-                    />
+                    >
+                      <i
+                        v-if="
+                          permissionMatrix[
+                            funcionalidad
+                          ]?.borrar === true
+                        "
+                        class="fas fa-check"
+                        aria-hidden="true"
+                      ></i>
+
+                      <span class="sr-only">
+                        {
+                          permissionMatrix[
+                            funcionalidad
+                          ]?.borrar === true
+                            ? 'Activado'
+                            : 'Desactivado'
+                        }
+                      </span>
+                    </button>
                   </td>
                 </tr>
               </tbody>
@@ -846,9 +1048,46 @@ function deleteRole() {
   vertical-align: middle;
 }
 
-.permissions-table input[type='checkbox'] {
-  width: 18px;
-  height: 18px;
+.permission-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  color: transparent;
+  background: #ffffff;
+  border: 1px solid #b8c2cc;
+  border-radius: 3px;
   cursor: pointer;
+  vertical-align: middle;
 }
+
+.permission-toggle:hover:not(:disabled) {
+  border-color: #0f766e;
+  background: #f0fdfa;
+}
+
+.permission-toggle.is-active {
+  color: #ffffff;
+  background: #0f766e;
+  border-color: #0f766e;
+  box-shadow: 0 0 0 2px rgba(15, 118, 110, 0.18);
+}
+
+.permission-toggle.is-active .fas {
+  color: #ffffff;
+  font-size: 0.75rem;
+}
+
+.permission-toggle:focus-visible {
+  outline: 3px solid #f59e0b;
+  outline-offset: 2px;
+}
+
+.permission-toggle:disabled {
+  cursor: not-allowed;
+  opacity: 0.65;
+}
+
 </style>
