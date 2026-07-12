@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 
@@ -23,6 +24,7 @@ class User extends Authenticatable
         'password',
         'estilo',
         'id_rol',
+        'created_by',
         'state',
         'email_verified_at',
     ];
@@ -43,6 +45,22 @@ class User extends Authenticatable
     public function rol(): BelongsTo
     {
         return $this->belongsTo(Role::class, 'id_rol', 'id');
+    }
+
+    /**
+     * Usuario que registró esta cuenta como cliente.
+     */
+    public function creador(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'created_by', 'id');
+    }
+
+    /**
+     * Clientes registrados por este usuario.
+     */
+    public function clientesRegistrados(): HasMany
+    {
+        return $this->hasMany(self::class, 'created_by', 'id');
     }
 
     public function comprasComoProveedor()

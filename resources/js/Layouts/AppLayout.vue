@@ -31,7 +31,7 @@ const setInitialMenu = () => {
     openMenu.value = 'administracion';
   } else if (url.startsWith('/producto') || url.startsWith('/compra') || url.startsWith('/inventario')) {
     openMenu.value = 'abastecimiento';
-  } else if (url.startsWith('/pedido') || url.startsWith('/entrega') || url.startsWith('/pago') || url.startsWith('/planes') || url.startsWith('/cuota')) {
+  } else if (url.startsWith('/clientes') || url.startsWith('/pedido') || url.startsWith('/entrega') || url.startsWith('/pago') || url.startsWith('/planes') || url.startsWith('/cuota')) {
     openMenu.value = 'operaciones';
   } else if (url.startsWith('/reportes') || url.startsWith('/estadisticas') || url.startsWith('/dashboard')) {
     openMenu.value = 'reportes';
@@ -376,12 +376,13 @@ const logout = () => {
               </ul>
             </li>
 
-            <li class="nav-item" :class="{ 'menu-is-opening menu-open': openMenu === 'operaciones' }" v-if="can('Pedido') || can('Entrega') || can('Pago') || can('PlanPago') || can('Cuota')">
+            <li class="nav-item" :class="{ 'menu-is-opening menu-open': openMenu === 'operaciones' }" v-if="can('RegistroCliente') || can('Pedido') || can('Entrega') || can('Pago') || can('PlanPago') || can('Cuota')">
               <a href="#" class="nav-link" @click.prevent="toggleMenu('operaciones')">
                 <i class="nav-icon fas fa-truck-loading"></i>
                 <p>Operaciones <i class="right fas fa-angle-left"></i></p>
               </a>
               <ul class="nav nav-treeview" v-show="openMenu === 'operaciones'">
+                <li class="nav-item" v-if="can('RegistroCliente')"><Link :href="route('cliente.index')" class="nav-link" :class="{ active: isActive('/clientes') }"><i class="far fa-circle nav-icon"></i><p>Clientes</p></Link></li>
                 <li class="nav-item" v-if="can('Pedido')"><Link :href="route('pedido.index')" class="nav-link" :class="{ active: isActive('/pedido') }"><i class="far fa-circle nav-icon"></i><p>Pedidos</p></Link></li>
                 <li class="nav-item" v-if="can('Entrega')"><Link :href="route('entrega.index')" class="nav-link" :class="{ active: isActive('/entrega') }"><i class="far fa-circle nav-icon"></i><p>Entregas</p></Link></li>
                 <li class="nav-item" v-if="can('Pago')"><Link :href="route('pago.index')" class="nav-link" :class="{ active: isActive('/pago') }"><i class="far fa-circle nav-icon"></i><p>Pagos</p></Link></li>

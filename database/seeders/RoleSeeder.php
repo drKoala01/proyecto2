@@ -14,6 +14,7 @@ class RoleSeeder extends Seeder
             ['nombre' => 'Vendedor', 'descripcion' => 'Registra pedidos y pagos'],
             ['nombre' => 'Almacenero', 'descripcion' => 'Gestiona compras, productos e inventario'],
             ['nombre' => 'Repartidor', 'descripcion' => 'Gestiona entregas de pedidos'],
+            ['nombre' => 'Promotor', 'descripcion' => 'Registra y administra únicamente sus propios clientes'],
             ['nombre' => 'Cliente', 'descripcion' => 'Cliente de la distribuidora'],
             ['nombre' => 'Proveedor', 'descripcion' => 'Proveedor de productos'],
         ];

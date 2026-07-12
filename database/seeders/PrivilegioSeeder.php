@@ -13,7 +13,7 @@ class PrivilegioSeeder extends Seeder
         $funcionalidades = [
             'Administracion', 'Rol', 'Usuario', 'Privilegio',
             'Producto', 'Compra', 'DetalleCompra', 'Inventario',
-            'Pedido', 'DetallePedido', 'Entrega', 'Pago', 'PlanPago', 'Cuota', 'Reportes'
+            'Pedido', 'DetallePedido', 'Entrega', 'Pago', 'PlanPago', 'Cuota', 'Reportes', 'RegistroCliente'
         ];
 
         $perfiles = [
@@ -31,6 +31,14 @@ class PrivilegioSeeder extends Seeder
             ],
             'Repartidor' => [
                 'Pedido' => ['leer' => true], 'Entrega' => ['leer' => true, 'modificar' => true]
+            ],
+            'Promotor' => [
+                'RegistroCliente' => [
+                    'leer' => true,
+                    'agregar' => true,
+                    'modificar' => true,
+                    'borrar' => true,
+                ],
             ],
             'Cliente' => [
                 'Producto' => ['leer' => true], 'Pedido' => ['leer' => true, 'agregar' => true], 'Pago' => ['leer' => true]

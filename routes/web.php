@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\ClienteController;
 use App\Http\Controllers\CompraController;
 use App\Http\Controllers\CuotaController;
 use App\Http\Controllers\EntregaController;
@@ -31,6 +32,7 @@ Route::middleware('auth')->group(function (): void {
             ['Pago', 'pago.index'],
             ['PlanPago', 'planes.index'],
             ['Cuota', 'cuota.index'],
+            ['RegistroCliente', 'cliente.index'],
             ['Usuario', 'usuario.index'],
             ['Rol', 'rol.index'],
         ];
@@ -79,6 +81,20 @@ Route::middleware('auth')->group(function (): void {
     Route::delete('/usuario/{usuario}', [UsuarioController::class, 'destroy'])
         ->middleware('permiso:Usuario,borrar')
         ->name('usuario.destroy');
+
+
+    Route::get('/clientes', [ClienteController::class, 'index'])
+        ->middleware('permiso:RegistroCliente,leer')
+        ->name('cliente.index');
+    Route::post('/clientes', [ClienteController::class, 'store'])
+        ->middleware('permiso:RegistroCliente,agregar')
+        ->name('cliente.store');
+    Route::put('/clientes/{cliente}', [ClienteController::class, 'update'])
+        ->middleware('permiso:RegistroCliente,modificar')
+        ->name('cliente.update');
+    Route::delete('/clientes/{cliente}', [ClienteController::class, 'destroy'])
+        ->middleware('permiso:RegistroCliente,borrar')
+        ->name('cliente.destroy');
 
     Route::get('/producto', [ProductoController::class, 'index'])
         ->middleware('permiso:Producto,leer')

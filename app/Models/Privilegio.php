@@ -23,6 +23,7 @@ class Privilegio extends Model
     public const FUNCIONALIDADES = [
         'Rol',
         'Usuario',
+        'RegistroCliente',
         'Producto',
         'Compra',
         'Inventario',
