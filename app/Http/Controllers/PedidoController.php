@@ -32,46 +32,77 @@ class PedidoController extends Controller
         'anulado',
     ];
 
-    public function index(): Response
+    public function index(Request $request): Response
     {
         $num = (new Contador())->contarModel(7);
+        $usuario = $request->user();
+        $usuario->loadMissing('rol');
+
+        $esCliente = $this->esCliente($usuario);
         $clienteRoleId = $this->obtenerRolClienteId();
 
-        $clientes = $clienteRoleId === null
-            ? collect()
-            : Usuario::query()
-                ->where('state', 'a')
-                ->where('id_rol', $clienteRoleId)
-                ->orderBy('nombre')
-                ->orderBy('apellido')
-                ->get();
+        /*
+         * Un cliente solamente recibe su propio registro.
+         * Los usuarios internos autorizados continúan recibiendo
+         * el catálogo completo de clientes activos.
+         */
+        $clientes = $esCliente
+            ? collect([$usuario])
+            : (
+                $clienteRoleId === null
+                    ? collect()
+                    : Usuario::query()
+                        ->where('state', 'a')
+                        ->where('id_rol', $clienteRoleId)
+                        ->orderBy('nombre')
+                        ->orderBy('apellido')
+                        ->get()
+            );
+
+        $pedidos = Pedido::query()
+            ->with([
+                'cliente',
+                'detalles' => fn ($query) => $query
+                    ->where('state', 'a')
+                    ->orderBy('id'),
+                'detalles.producto',
+                'pagos' => fn ($query) => $query
+                    ->where('state', 'a')
+                    ->orderBy('id'),
+                'planPago.cuotas' => fn ($query) => $query
+                    ->where('state', 'a')
+                    ->orderBy('numero_cuota'),
+                'entregas' => fn ($query) => $query
+                    ->where('state', 'a')
+                    ->orderByDesc('id'),
+            ])
+            ->where('state', 'a')
+            ->when(
+                $esCliente,
+                fn ($query) => $query->where(
+                    'id_cliente',
+                    (int) $usuario->id
+                )
+            )
+            ->orderByDesc('id')
+            ->get();
 
         return Inertia::render('Pedido/Index', [
-            'pedidos' => Pedido::query()
-                ->with([
-                    'cliente',
-                    'detalles' => fn ($query) => $query
-                        ->where('state', 'a')
-                        ->orderBy('id'),
-                    'detalles.producto',
-                    'pagos' => fn ($query) => $query
-                        ->where('state', 'a')
-                        ->orderBy('id'),
-                    'planPago.cuotas' => fn ($query) => $query
-                        ->where('state', 'a')
-                        ->orderBy('numero_cuota'),
-                    'entregas' => fn ($query) => $query
-                        ->where('state', 'a')
-                        ->orderByDesc('id'),
-                ])
-                ->where('state', 'a')
-                ->orderByDesc('id')
-                ->get(),
+            'pedidos' => $pedidos,
             'clientes' => $clientes,
             'productos' => Producto::query()
                 ->where('state', 'a')
                 ->orderBy('nombre')
                 ->get(),
+            'esCliente' => $esCliente,
+            'clienteActual' => $esCliente
+                ? [
+                    'id' => (int) $usuario->id,
+                    'nombre' => $usuario->nombre,
+                    'apellido' => $usuario->apellido,
+                    'email' => $usuario->email,
+                ]
+                : null,
             'num' => $num,
         ]);
     }
@@ -80,6 +111,12 @@ class PedidoController extends Controller
         Request $request,
         StockService $stockService
     ): RedirectResponse {
+        /*
+         * Esta normalización ocurre antes de validar para que un cliente
+         * no pueda falsificar id_cliente, estado ni precio desde DevTools.
+         */
+        $this->forzarDatosPedidoCliente($request);
+
         $data = $this->validarPedido($request);
 
         DB::transaction(function () use ($data, $stockService): void {
@@ -112,6 +149,13 @@ class PedidoController extends Controller
         int $id,
         StockService $stockService
     ): RedirectResponse {
+        if ($this->esCliente($request->user())) {
+            abort(
+                403,
+                'Los clientes no pueden modificar pedidos registrados.'
+            );
+        }
+
         $data = $this->validarPedido($request);
 
         DB::transaction(
@@ -158,9 +202,17 @@ class PedidoController extends Controller
     }
 
     public function destroy(
+        Request $request,
         int $id,
         StockService $stockService
     ): RedirectResponse {
+        if ($this->esCliente($request->user())) {
+            abort(
+                403,
+                'Los clientes no pueden eliminar pedidos registrados.'
+            );
+        }
+
         DB::transaction(function () use ($id, $stockService): void {
             $pedido = Pedido::query()
                 ->where('state', 'a')
@@ -557,6 +609,84 @@ class PedidoController extends Controller
                         : trim($observacion)
                 )
                 : $observacion,
+            'detalles' => $detalles,
+        ]);
+    }
+
+    private function esCliente($usuario): bool
+    {
+        if ($usuario === null || $usuario->state !== 'a') {
+            return false;
+        }
+
+        $usuario->loadMissing('rol');
+
+        return mb_strtolower(
+            trim((string) $usuario->rol?->nombre)
+        ) === 'cliente';
+    }
+
+    /**
+     * Fuerza las reglas de autoservicio del rol Cliente.
+     *
+     * - El pedido siempre pertenece al usuario autenticado.
+     * - El estado inicial siempre es pendiente.
+     * - El precio se obtiene del catálogo activo y no del navegador.
+     */
+    private function forzarDatosPedidoCliente(Request $request): void
+    {
+        $usuario = $request->user();
+
+        if (! $this->esCliente($usuario)) {
+            return;
+        }
+
+        $detalles = $request->input('detalles');
+
+        if (is_array($detalles)) {
+            $productoIds = collect($detalles)
+                ->filter(fn ($detalle) => is_array($detalle))
+                ->pluck('id_producto')
+                ->filter(fn ($id) => is_numeric($id))
+                ->map(fn ($id) => (int) $id)
+                ->unique()
+                ->values();
+
+            $precios = Producto::query()
+                ->where('state', 'a')
+                ->whereIn('id', $productoIds)
+                ->pluck('precio_venta', 'id');
+
+            $detalles = array_map(
+                static function (mixed $detalle) use ($precios): mixed {
+                    if (! is_array($detalle)) {
+                        return $detalle;
+                    }
+
+                    $productoId = isset($detalle['id_producto'])
+                        && is_numeric($detalle['id_producto'])
+                            ? (int) $detalle['id_producto']
+                            : null;
+
+                    return [
+                        'id_producto' => $productoId,
+                        'cantidad' => $detalle['cantidad'] ?? null,
+                        'precio_venta' => $productoId !== null
+                            && $precios->has($productoId)
+                                ? round(
+                                    (float) $precios->get($productoId),
+                                    2
+                                )
+                                : null,
+                    ];
+                },
+                $detalles
+            );
+        }
+
+        $request->merge([
+            'id_cliente' => (int) $usuario->id,
+            'estado_pedido' => 'pendiente',
             'detalles' => $detalles,
         ]);
     }

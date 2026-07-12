@@ -10,14 +10,32 @@ const props = defineProps({
   pedidos: { type: Array, default: () => [] },
   clientes: { type: Array, default: () => [] },
   productos: { type: Array, default: () => [] },
+  esCliente: { type: Boolean, default: false },
+  clienteActual: { type: Object, default: null },
 });
 
 const page = usePage();
+const usuarioAutenticado = computed(() => page.props.auth?.user || null);
+const esCliente = computed(() => {
+  if (props.esCliente) return true;
+
+  return String(
+    usuarioAutenticado.value?.rol?.nombre || '',
+  ).trim().toLowerCase() === 'cliente';
+});
+const clienteActual = computed(
+  () => props.clienteActual || usuarioAutenticado.value,
+);
+
 const privilegios = computed(() => page.props.auth?.privilegios?.Pedido || {});
 const canRead = computed(() => !!privilegios.value.leer);
 const canAdd = computed(() => !!privilegios.value.agregar);
-const canEdit = computed(() => !!privilegios.value.modificar);
-const canDelete = computed(() => !!privilegios.value.borrar);
+const canEdit = computed(
+  () => !esCliente.value && !!privilegios.value.modificar,
+);
+const canDelete = computed(
+  () => !esCliente.value && !!privilegios.value.borrar,
+);
 
 const showForm = ref(false);
 const editando = ref(null);
@@ -34,7 +52,9 @@ const hoy = () => new Date().toISOString().slice(0, 10);
 
 const form = useForm({
   fecha_pedido: hoy(),
-  id_cliente: '',
+  id_cliente: esCliente.value
+    ? (clienteActual.value?.id || '')
+    : '',
   estado_pedido: 'pendiente',
   observacion: '',
   detalles: [],
@@ -64,7 +84,9 @@ function limpiarDetalleTemporal() {
 
 function limpiarFormulario() {
   form.fecha_pedido = hoy();
-  form.id_cliente = '';
+  form.id_cliente = esCliente.value
+    ? (clienteActual.value?.id || '')
+    : '';
   form.estado_pedido = 'pendiente';
   form.observacion = '';
   form.detalles = [];
@@ -137,6 +159,11 @@ function eliminarDetalle(index) {
 }
 
 function guardar() {
+  if (esCliente.value) {
+    form.id_cliente = clienteActual.value?.id || '';
+    form.estado_pedido = 'pendiente';
+  }
+
   if (form.detalles.length === 0) {
     alert('Debe agregar al menos un producto al pedido.');
     return;
@@ -225,7 +252,10 @@ function eliminarPedido() {
   <AppLayout title="Gestión de pedidos">
     <section class="content" v-if="canRead">
       <div class="card-header d-flex justify-content-between align-items-center">
-        <h1 class="card-title mb-0"><i class="fas fa-shopping-cart mr-2"></i><b>GESTIONAR PEDIDOS</b></h1>
+        <h1 class="card-title mb-0">
+          <i class="fas fa-shopping-cart mr-2"></i>
+          <b>{{ esCliente ? 'MIS PEDIDOS' : 'GESTIONAR PEDIDOS' }}</b>
+        </h1>
         <button v-if="canAdd" class="btn btn-success ml-auto" @click="abrirCrear">
           <i class="fa fa-plus"></i>&nbsp; Agregar
         </button>
@@ -270,7 +300,11 @@ function eliminarPedido() {
                 </td>
               </tr>
               <tr v-if="!pedidos.length">
-                <td colspan="7" class="text-center text-muted py-4">No existen pedidos activos.</td>
+                <td colspan="7" class="text-center text-muted py-4">
+                  {{ esCliente
+                    ? 'Todavía no tienes pedidos activos.'
+                    : 'No existen pedidos activos.' }}
+                </td>
               </tr>
             </tbody>
           </table>
@@ -319,17 +353,52 @@ function eliminarPedido() {
                   </div>
                   <div class="col-md-4">
                     <label class="form-label fw-bold">Cliente</label>
-                    <select class="form-control" v-model="form.id_cliente">
+
+                    <div
+                      v-if="esCliente"
+                      class="form-control bg-light"
+                      aria-label="Cliente autenticado"
+                    >
+                      {{ nombreCompleto(clienteActual) }}
+                    </div>
+
+                    <select
+                      v-else
+                      class="form-control"
+                      v-model="form.id_cliente"
+                    >
                       <option value="">Seleccionar cliente</option>
-                      <option v-for="cliente in clientes" :key="cliente.id" :value="cliente.id">
+                      <option
+                        v-for="cliente in clientes"
+                        :key="cliente.id"
+                        :value="cliente.id"
+                      >
                         {{ nombreCompleto(cliente) }}
                       </option>
                     </select>
-                    <div v-if="form.errors.id_cliente" class="text-danger small">{{ form.errors.id_cliente }}</div>
+
+                    <input
+                      v-if="esCliente"
+                      type="hidden"
+                      v-model="form.id_cliente"
+                    >
+
+                    <div
+                      v-if="form.errors.id_cliente"
+                      class="text-danger small"
+                    >
+                      {{ form.errors.id_cliente }}
+                    </div>
                   </div>
                   <div class="col-md-3">
                     <label class="form-label fw-bold">Estado</label>
-                    <input type="text" class="form-control" v-model="form.estado_pedido" required>
+                    <input
+                      type="text"
+                      class="form-control"
+                      v-model="form.estado_pedido"
+                      :readonly="esCliente"
+                      required
+                    >
                     <div v-if="form.errors.estado_pedido" class="text-danger small">{{ form.errors.estado_pedido }}</div>
                   </div>
                   <div class="col-md-2">
@@ -360,7 +429,17 @@ function eliminarPedido() {
                   </div>
                   <div class="col-md-3">
                     <label class="form-label">Precio venta</label>
-                    <input type="number" min="0" step="0.01" class="form-control" v-model="precioVenta">
+                    <input
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      class="form-control"
+                      v-model="precioVenta"
+                      :readonly="esCliente"
+                    >
+                    <small v-if="esCliente" class="form-text text-muted">
+                      El precio se obtiene automáticamente del catálogo.
+                    </small>
                   </div>
                   <div class="col-md-2 align-self-end">
                     <button type="button" class="btn btn-success w-100" @click="agregarDetalle">
