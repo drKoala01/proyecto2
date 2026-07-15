@@ -86,7 +86,7 @@ const fields = [
     key: 'codigo_qr',
     label: 'Código QR',
     maxlength: 255,
-    pattern: '[A-Za-z0-9._-]+',
+    pattern: '[A-Za-z0-9._\\-]+',
     placeholder: 'Ej.: PROD-ARROZ-001',
     help: 'Debe ser único. Se guardará en mayúsculas.',
   },
