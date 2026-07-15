@@ -22,3 +22,5 @@ yarn-error.log
 Thumbs.db
 # Accesos directos de Windows
 *.lnk
+.env.testing
+*.patch
