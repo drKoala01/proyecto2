@@ -51,6 +51,7 @@ class Contador extends Model
         22 => 'Estadísticas de acceso',
         23 => 'Acceso denegado',
         24 => 'Proveedores',
+        25 => 'Mis cuotas',
     ];
 
     /**
@@ -66,6 +67,7 @@ class Contador extends Model
         'rol.index' => 1,
         'usuario.index' => 2,
         'proveedor.index' => 24,
+        'mis-cuotas.index' => 25,
         'producto.index' => 3,
         'compra.index' => 4,
         'inventario.index' => 6,

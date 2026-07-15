@@ -16,6 +16,7 @@ class PrivilegioSeeder extends Seeder
             'Usuario',
             'Privilegio',
             'RegistroCliente',
+            'MisCuotas',
             'Proveedor',
             'Producto',
             'Compra',
@@ -37,11 +38,15 @@ class PrivilegioSeeder extends Seeder
             'borrar' => true,
         ];
 
+        $permisosAdministrador = array_fill_keys(
+            $funcionalidades,
+            $todos
+        );
+
+        $permisosAdministrador['MisCuotas'] = [];
+
         $perfiles = [
-            'Administrador' => array_fill_keys(
-                $funcionalidades,
-                $todos
-            ),
+            'Administrador' => $permisosAdministrador,
             'Vendedor' => [
                 'Producto' => ['leer' => true],
                 'Pedido' => [
@@ -108,6 +113,10 @@ class PrivilegioSeeder extends Seeder
                 ],
             ],
             'Cliente' => [
+                'MisCuotas' => [
+                    'leer' => true,
+                    'agregar' => true,
+                ],
                 'Producto' => ['leer' => true],
                 'Pedido' => [
                     'leer' => true,

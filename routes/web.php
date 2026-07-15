@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\ClienteController;
+use App\Http\Controllers\ClienteCuotaController;
 use App\Http\Controllers\CompraController;
 use App\Http\Controllers\CuotaController;
 use App\Http\Controllers\EntregaController;
@@ -26,6 +27,7 @@ Route::middleware('auth')->group(function (): void {
         $destinos = [
             ['Reportes', 'reportes.index'],
             ['Pedido', 'pedido.index'],
+            ['MisCuotas', 'mis-cuotas.index'],
             ['Producto', 'producto.index'],
             ['Compra', 'compra.index'],
             ['Inventario', 'inventario.index'],
@@ -47,6 +49,13 @@ Route::middleware('auth')->group(function (): void {
 
         abort(403, 'Tu usuario no tiene módulos habilitados.');
     })->name('dashboard');
+
+    Route::get('/mis-cuotas', [ClienteCuotaController::class, 'index'])
+        ->middleware('permiso:MisCuotas,leer')
+        ->name('mis-cuotas.index');
+    Route::post('/mis-cuotas/{cuota}/pagar-qr', [ClienteCuotaController::class, 'pagarQr'])
+        ->middleware('permiso:MisCuotas,agregar')
+        ->name('mis-cuotas.pagarQR');
 
     Route::get('/profile', [ProfileController::class, 'edit'])
         ->name('profile.edit');
