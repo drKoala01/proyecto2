@@ -29,7 +29,12 @@ const setInitialMenu = () => {
   const url = page.url || '';
   if (url.startsWith('/usuario') || url.startsWith('/rol')) {
     openMenu.value = 'administracion';
-  } else if (url.startsWith('/producto') || url.startsWith('/compra') || url.startsWith('/inventario')) {
+  } else if (
+    url.startsWith('/proveedor')
+    || url.startsWith('/producto')
+    || url.startsWith('/compra')
+    || url.startsWith('/inventario')
+  ) {
     openMenu.value = 'abastecimiento';
   } else if (url.startsWith('/clientes') || url.startsWith('/pedido') || url.startsWith('/entrega') || url.startsWith('/pago') || url.startsWith('/planes') || url.startsWith('/cuota')) {
     openMenu.value = 'operaciones';
@@ -246,7 +251,7 @@ const logout = () => {
         <li class="nav-item d-none d-md-block mr-2">
           <form class="form-inline" @submit.prevent="realizarBusqueda">
             <div class="input-group input-group-sm dc-global-search">
-              <input class="form-control" type="search" name="buscar" placeholder="Buscar productos, pedidos, pagos, usuarios..."
+              <input class="form-control" type="search" name="buscar" placeholder="Buscar productos, proveedores, pedidos, pagos, usuarios..."
                 v-model="form.buscar"
                 aria-label="Buscar en el sistema"
                 autocomplete="off"
@@ -364,12 +369,13 @@ const logout = () => {
               </ul>
             </li>
 
-            <li class="nav-item" :class="{ 'menu-is-opening menu-open': openMenu === 'abastecimiento' }" v-if="can('Producto') || can('Compra') || can('Inventario')">
+            <li class="nav-item" :class="{ 'menu-is-opening menu-open': openMenu === 'abastecimiento' }" v-if="can('Proveedor') || can('Producto') || can('Compra') || can('Inventario')">
               <a href="#" class="nav-link" @click.prevent="toggleMenu('abastecimiento')">
                 <i class="nav-icon fas fa-warehouse"></i>
                 <p>Abastecimiento <i class="right fas fa-angle-left"></i></p>
               </a>
               <ul class="nav nav-treeview" v-show="openMenu === 'abastecimiento'">
+                <li class="nav-item" v-if="can('Proveedor')"><Link :href="route('proveedor.index')" class="nav-link" :class="{ active: isActive('/proveedor') }"><i class="far fa-circle nav-icon"></i><p>Proveedores</p></Link></li>
                 <li class="nav-item" v-if="can('Producto')"><Link :href="route('producto.index')" class="nav-link" :class="{ active: isActive('/producto') }"><i class="far fa-circle nav-icon"></i><p>Productos</p></Link></li>
                 <li class="nav-item" v-if="can('Compra')"><Link :href="route('compra.index')" class="nav-link" :class="{ active: isActive('/compra') }"><i class="far fa-circle nav-icon"></i><p>Compras</p></Link></li>
                 <li class="nav-item" v-if="can('Inventario')"><Link :href="route('inventario.index')" class="nav-link" :class="{ active: isActive('/inventario') }"><i class="far fa-circle nav-icon"></i><p>Inventario</p></Link></li>

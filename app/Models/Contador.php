@@ -50,7 +50,7 @@ class Contador extends Model
         21 => 'Búsqueda global',
         22 => 'Estadísticas de acceso',
         23 => 'Acceso denegado',
-        24 => 'Registro de clientes',
+        24 => 'Proveedores',
     ];
 
     /**
@@ -65,7 +65,7 @@ class Contador extends Model
         'profile.edit' => 18,
         'rol.index' => 1,
         'usuario.index' => 2,
-        'cliente.index' => 24,
+        'proveedor.index' => 24,
         'producto.index' => 3,
         'compra.index' => 4,
         'inventario.index' => 6,

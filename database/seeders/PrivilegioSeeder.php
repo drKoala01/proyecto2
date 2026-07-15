@@ -11,26 +11,93 @@ class PrivilegioSeeder extends Seeder
     public function run(): void
     {
         $funcionalidades = [
-            'Administracion', 'Rol', 'Usuario', 'Privilegio',
-            'Producto', 'Compra', 'DetalleCompra', 'Inventario',
-            'Pedido', 'DetallePedido', 'Entrega', 'Pago', 'PlanPago', 'Cuota', 'Reportes', 'RegistroCliente'
+            'Administracion',
+            'Rol',
+            'Usuario',
+            'Privilegio',
+            'RegistroCliente',
+            'Proveedor',
+            'Producto',
+            'Compra',
+            'DetalleCompra',
+            'Inventario',
+            'Pedido',
+            'DetallePedido',
+            'Entrega',
+            'Pago',
+            'PlanPago',
+            'Cuota',
+            'Reportes',
+        ];
+
+        $todos = [
+            'leer' => true,
+            'agregar' => true,
+            'modificar' => true,
+            'borrar' => true,
         ];
 
         $perfiles = [
-            'Administrador' => array_fill_keys($funcionalidades, ['leer' => true, 'agregar' => true, 'modificar' => true, 'borrar' => true]),
+            'Administrador' => array_fill_keys(
+                $funcionalidades,
+                $todos
+            ),
             'Vendedor' => [
-                'Producto' => ['leer' => true], 'Pedido' => ['leer' => true, 'agregar' => true, 'modificar' => true],
-                'DetallePedido' => ['leer' => true, 'agregar' => true, 'modificar' => true], 'Pago' => ['leer' => true, 'agregar' => true],
-                'PlanPago' => ['leer' => true, 'agregar' => true], 'Cuota' => ['leer' => true, 'modificar' => true], 'Reportes' => ['leer' => true]
+                'Producto' => ['leer' => true],
+                'Pedido' => [
+                    'leer' => true,
+                    'agregar' => true,
+                    'modificar' => true,
+                ],
+                'DetallePedido' => [
+                    'leer' => true,
+                    'agregar' => true,
+                    'modificar' => true,
+                ],
+                'Pago' => [
+                    'leer' => true,
+                    'agregar' => true,
+                ],
+                'PlanPago' => [
+                    'leer' => true,
+                    'agregar' => true,
+                ],
+                'Cuota' => [
+                    'leer' => true,
+                    'modificar' => true,
+                ],
+                'Reportes' => ['leer' => true],
             ],
             'Almacenero' => [
-                'Producto' => ['leer' => true, 'agregar' => true, 'modificar' => true],
-                'Compra' => ['leer' => true, 'agregar' => true, 'modificar' => true],
-                'DetalleCompra' => ['leer' => true, 'agregar' => true, 'modificar' => true],
-                'Inventario' => ['leer' => true, 'agregar' => true, 'modificar' => true], 'Reportes' => ['leer' => true]
+                'Proveedor' => $todos,
+                'Producto' => [
+                    'leer' => true,
+                    'agregar' => true,
+                    'modificar' => true,
+                ],
+                'Compra' => [
+                    'leer' => true,
+                    'agregar' => true,
+                    'modificar' => true,
+                ],
+                'DetalleCompra' => [
+                    'leer' => true,
+                    'agregar' => true,
+                    'modificar' => true,
+                ],
+                'Inventario' => [
+                    'leer' => true,
+                    'agregar' => true,
+                    'modificar' => true,
+                ],
+                'Reportes' => ['leer' => true],
             ],
             'Repartidor' => [
-                'Pedido' => ['leer' => true], 'Entrega' => ['leer' => true, 'modificar' => true]
+                'Pedido' => ['leer' => true],
+                'Entrega' => [
+                    'leer' => true,
+                    'modificar' => true,
+                ],
             ],
             'Promotor' => [
                 'RegistroCliente' => [
@@ -41,30 +108,65 @@ class PrivilegioSeeder extends Seeder
                 ],
             ],
             'Cliente' => [
-                'Producto' => ['leer' => true], 'Pedido' => ['leer' => true, 'agregar' => true], 'Pago' => ['leer' => true]
-            ],
-            'Proveedor' => [
-                'Compra' => ['leer' => true]
+                'Producto' => ['leer' => true],
+                'Pedido' => [
+                    'leer' => true,
+                    'agregar' => true,
+                ],
+                'Pago' => ['leer' => true],
             ],
         ];
 
         foreach ($perfiles as $nombreRol => $permisosRol) {
-            $rol = Role::where('nombre', $nombreRol)->first();
-            if (!$rol) continue;
+            $rol = Role::query()
+                ->where('nombre', $nombreRol)
+                ->where('state', 'a')
+                ->first();
+
+            if ($rol === null) {
+                continue;
+            }
 
             foreach ($funcionalidades as $funcionalidad) {
-                $ops = $permisosRol[$funcionalidad] ?? [];
-                Privilegio::updateOrCreate(
-                    ['id_rol' => $rol->id, 'funcionalidad' => $funcionalidad],
+                $operaciones =
+                    $permisosRol[$funcionalidad] ?? [];
+
+                Privilegio::query()->updateOrCreate(
                     [
-                        'leer' => (bool)($ops['leer'] ?? false),
-                        'agregar' => (bool)($ops['agregar'] ?? false),
-                        'modificar' => (bool)($ops['modificar'] ?? false),
-                        'borrar' => (bool)($ops['borrar'] ?? false),
+                        'id_rol' => $rol->id,
+                        'funcionalidad' => $funcionalidad,
+                    ],
+                    [
+                        'leer' => (bool) (
+                            $operaciones['leer'] ?? false
+                        ),
+                        'agregar' => (bool) (
+                            $operaciones['agregar'] ?? false
+                        ),
+                        'modificar' => (bool) (
+                            $operaciones['modificar'] ?? false
+                        ),
+                        'borrar' => (bool) (
+                            $operaciones['borrar'] ?? false
+                        ),
                         'state' => 'a',
                     ]
                 );
             }
+        }
+
+        /*
+         * Los privilegios del antiguo rol Proveedor quedan inactivos.
+         * El proveedor ahora es una entidad comercial sin autenticación.
+         */
+        $rolProveedorId = Role::query()
+            ->whereRaw('LOWER(nombre) = ?', ['proveedor'])
+            ->value('id');
+
+        if ($rolProveedorId !== null) {
+            Privilegio::query()
+                ->where('id_rol', $rolProveedorId)
+                ->update(['state' => 'i']);
         }
     }
 }

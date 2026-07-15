@@ -14,6 +14,8 @@ class DatabaseSeeder extends Seeder
             UserSeeder::class,
             PrivilegioSeeder::class,
             ProductoSeeder::class,
+            ProveedorSeeder::class,
+            ProveedorProductoSeeder::class,
             CompraSeeder::class,
             DetalleCompraSeeder::class,
             InventarioSeeder::class,
@@ -24,8 +26,8 @@ class DatabaseSeeder extends Seeder
             PlanPagoSeeder::class,
             CuotaSeeder::class,
             ContadorSeeder::class,
-            
         ]);
+
         $this->call(SincronizarStockSeeder::class);
     }
 }

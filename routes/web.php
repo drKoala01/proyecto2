@@ -10,6 +10,7 @@ use App\Http\Controllers\PagoFacilWebHookController;
 use App\Http\Controllers\PedidoController;
 use App\Http\Controllers\PlanPagoController;
 use App\Http\Controllers\ProductoController;
+use App\Http\Controllers\ProveedorController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\ReporteController;
 use App\Http\Controllers\RoleController;
@@ -33,6 +34,7 @@ Route::middleware('auth')->group(function (): void {
             ['PlanPago', 'planes.index'],
             ['Cuota', 'cuota.index'],
             ['RegistroCliente', 'cliente.index'],
+            ['Proveedor', 'proveedor.index'],
             ['Usuario', 'usuario.index'],
             ['Rol', 'rol.index'],
         ];
@@ -95,6 +97,19 @@ Route::middleware('auth')->group(function (): void {
     Route::delete('/clientes/{cliente}', [ClienteController::class, 'destroy'])
         ->middleware('permiso:RegistroCliente,borrar')
         ->name('cliente.destroy');
+
+    Route::get('/proveedor', [ProveedorController::class, 'index'])
+        ->middleware('permiso:Proveedor,leer')
+        ->name('proveedor.index');
+    Route::post('/proveedor', [ProveedorController::class, 'store'])
+        ->middleware('permiso:Proveedor,agregar')
+        ->name('proveedor.store');
+    Route::put('/proveedor/{proveedor}', [ProveedorController::class, 'update'])
+        ->middleware('permiso:Proveedor,modificar')
+        ->name('proveedor.update');
+    Route::delete('/proveedor/{proveedor}', [ProveedorController::class, 'destroy'])
+        ->middleware('permiso:Proveedor,borrar')
+        ->name('proveedor.destroy');
 
     Route::get('/producto', [ProductoController::class, 'index'])
         ->middleware('permiso:Producto,leer')

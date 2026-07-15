@@ -24,6 +24,7 @@ class Privilegio extends Model
         'Rol',
         'Usuario',
         'RegistroCliente',
+        'Proveedor',
         'Producto',
         'Compra',
         'Inventario',
