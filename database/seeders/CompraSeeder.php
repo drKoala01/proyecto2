@@ -3,23 +3,39 @@
 namespace Database\Seeders;
 
 use App\Models\Compra;
-use App\Models\Role;
-use App\Models\Usuario;
+use App\Models\Proveedor;
 use Illuminate\Database\Seeder;
 
 class CompraSeeder extends Seeder
 {
     public function run(): void
     {
-        $proveedorRole = Role::where('nombre', 'Proveedor')->first();
-        $proveedor = Usuario::where('id_rol', $proveedorRole?->id)->first();
-        Compra::updateOrCreate(['observacion' => 'Compra inicial de productos'], [
-            'fecha_compra' => now()->subDays(5)->toDateString(),
-            'id_proveedor' => $proveedor?->id,
-            'total' => 0,
-            'estado_compra' => 'registrada',
-            'observacion' => 'Compra inicial de productos',
-            'state' => 'a',
-        ]);
+        $proveedor = Proveedor::query()
+            ->where('state', 'a')
+            ->orderBy('id')
+            ->first();
+
+        if ($proveedor === null) {
+            $this->call(ProveedorSeeder::class);
+
+            $proveedor = Proveedor::query()
+                ->where('state', 'a')
+                ->orderBy('id')
+                ->firstOrFail();
+        }
+
+        Compra::query()->updateOrCreate(
+            ['observacion' => 'Compra inicial de productos'],
+            [
+                'fecha_compra' =>
+                    now()->subDays(5)->toDateString(),
+                'id_proveedor' => $proveedor->id,
+                'total' => 0,
+                'estado_compra' => 'registrada',
+                'observacion' =>
+                    'Compra inicial de productos',
+                'state' => 'a',
+            ]
+        );
     }
 }

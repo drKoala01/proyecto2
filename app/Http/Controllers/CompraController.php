@@ -6,8 +6,7 @@ use App\Models\Compra;
 use App\Models\Contador;
 use App\Models\DetalleCompra;
 use App\Models\Producto;
-use App\Models\Role;
-use App\Models\Usuario;
+use App\Models\Proveedor;
 use App\Services\StockService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -25,16 +24,15 @@ class CompraController extends Controller
     {
         $num = (new Contador())->contarModel(4);
 
-        $proveedorRoleId = $this->obtenerRolProveedorId();
-
-        $proveedores = $proveedorRoleId === null
-            ? collect()
-            : Usuario::query()
-                ->where('state', 'a')
-                ->where('id_rol', $proveedorRoleId)
-                ->orderBy('nombre')
-                ->orderBy('apellido')
-                ->get();
+        $proveedores = Proveedor::query()
+            ->with([
+                'productos' => fn ($query) => $query
+                    ->where('productos.state', 'a')
+                    ->orderBy('productos.nombre'),
+            ])
+            ->where('state', 'a')
+            ->orderBy('razon_social')
+            ->get();
 
         $compras = Compra::query()
             ->with([
@@ -170,8 +168,6 @@ class CompraController extends Controller
     {
         $this->normalizarEntrada($request);
 
-        $proveedorRoleId = $this->obtenerRolProveedorId();
-
         $validator = Validator::make(
             $request->all(),
             [
@@ -182,10 +178,14 @@ class CompraController extends Controller
                     'before_or_equal:today',
                 ],
                 'id_proveedor' => [
-                    'nullable',
+                    'bail',
+                    'required',
                     'integer',
-                    Rule::exists('users', 'id')
-                        ->where(fn ($query) => $query->where('state', 'a')),
+                    Rule::exists('proveedores', 'id')
+                        ->where(
+                            fn ($query) => $query
+                                ->where('state', 'a')
+                        ),
                 ],
                 'estado_compra' => [
                     'bail',
@@ -211,7 +211,10 @@ class CompraController extends Controller
                     'integer',
                     'distinct',
                     Rule::exists('productos', 'id')
-                        ->where(fn ($query) => $query->where('state', 'a')),
+                        ->where(
+                            fn ($query) => $query
+                                ->where('state', 'a')
+                        ),
                 ],
                 'detalles.*.cantidad' => [
                     'bail',
@@ -237,6 +240,8 @@ class CompraController extends Controller
                 'fecha_compra.before_or_equal' =>
                     'La fecha de compra no puede ser posterior a hoy.',
 
+                'id_proveedor.required' =>
+                    'Debe seleccionar un proveedor.',
                 'id_proveedor.integer' =>
                     'El proveedor seleccionado no es válido.',
                 'id_proveedor.exists' =>
@@ -245,7 +250,7 @@ class CompraController extends Controller
                 'estado_compra.required' =>
                     'Debe seleccionar el estado de la compra.',
                 'estado_compra.in' =>
-                    'El estado de la compra debe ser registrada o recibida.',
+                    'El estado debe ser registrada o recibida.',
 
                 'observacion.string' =>
                     'La observación debe ser texto.',
@@ -277,7 +282,7 @@ class CompraController extends Controller
                 'detalles.*.cantidad.min' =>
                     'La cantidad debe ser mayor o igual a 1.',
                 'detalles.*.cantidad.max' =>
-                    'La cantidad del producto supera el máximo permitido.',
+                    'La cantidad supera el máximo permitido.',
 
                 'detalles.*.precio_compra.required' =>
                     'Debe ingresar el precio de compra.',
@@ -288,37 +293,52 @@ class CompraController extends Controller
                 'detalles.*.precio_compra.max' =>
                     'El precio de compra supera el máximo permitido.',
                 'detalles.*.precio_compra.decimal' =>
-                    'El precio de compra puede tener como máximo 2 decimales.',
+                    'El precio puede tener como máximo 2 decimales.',
             ]
         );
 
         $validator->after(
-            function ($validator) use (
-                $request,
-                $proveedorRoleId
-            ): void {
+            function ($validator) use ($request): void {
                 $proveedorId = $request->input('id_proveedor');
-
-                if ($proveedorId !== null) {
-                    $esProveedorValido = $proveedorRoleId !== null
-                        && Usuario::query()
-                            ->whereKey($proveedorId)
-                            ->where('state', 'a')
-                            ->where('id_rol', $proveedorRoleId)
-                            ->exists();
-
-                    if (! $esProveedorValido) {
-                        $validator->errors()->add(
-                            'id_proveedor',
-                            'El usuario seleccionado no tiene el rol de Proveedor.'
-                        );
-                    }
-                }
-
                 $detalles = $request->input('detalles');
 
-                if (! is_array($detalles)) {
+                if (
+                    ! is_numeric($proveedorId)
+                    || ! is_array($detalles)
+                ) {
                     return;
+                }
+
+                $productoIds = collect($detalles)
+                    ->filter(fn ($detalle) => is_array($detalle))
+                    ->pluck('id_producto')
+                    ->filter(fn ($id) => is_numeric($id))
+                    ->map(fn ($id) => (int) $id)
+                    ->unique()
+                    ->values();
+
+                $productosPermitidos = DB::table(
+                    'proveedor_producto'
+                )
+                    ->where(
+                        'id_proveedor',
+                        (int) $proveedorId
+                    )
+                    ->where('state', 'a')
+                    ->whereIn('id_producto', $productoIds)
+                    ->pluck('id_producto')
+                    ->map(fn ($id) => (int) $id);
+
+                $noPermitidos = $productoIds->diff(
+                    $productosPermitidos
+                );
+
+                if ($noPermitidos->isNotEmpty()) {
+                    $validator->errors()->add(
+                        'detalles',
+                        'Uno o más productos no están asociados '
+                        . 'al proveedor seleccionado.'
+                    );
                 }
 
                 $total = 0.0;
@@ -331,17 +351,22 @@ class CompraController extends Controller
                     $cantidad = $detalle['cantidad'] ?? null;
                     $precio = $detalle['precio_compra'] ?? null;
 
-                    if (! is_numeric($cantidad) || ! is_numeric($precio)) {
+                    if (
+                        ! is_numeric($cantidad)
+                        || ! is_numeric($precio)
+                    ) {
                         continue;
                     }
 
-                    $total += (float) $cantidad * (float) $precio;
+                    $total += (float) $cantidad
+                        * (float) $precio;
                 }
 
                 if ($total > self::TOTAL_MAXIMO) {
                     $validator->errors()->add(
                         'detalles',
-                        'El total de la compra supera el máximo permitido de Bs 99.999.999,99.'
+                        'El total de la compra supera '
+                        . 'Bs 99.999.999,99.'
                     );
                 }
             }
@@ -349,10 +374,7 @@ class CompraController extends Controller
 
         $data = $validator->validate();
 
-        $data['id_proveedor'] = isset($data['id_proveedor'])
-            ? (int) $data['id_proveedor']
-            : null;
-
+        $data['id_proveedor'] = (int) $data['id_proveedor'];
         $data['observacion'] = $data['observacion'] ?? null;
 
         $data['detalles'] = array_map(
@@ -444,21 +466,13 @@ class CompraController extends Controller
                 ? mb_strtolower(trim($estado))
                 : $estado,
             'observacion' => is_string($observacion)
-                ? (trim($observacion) === ''
-                    ? null
-                    : trim($observacion))
+                ? (
+                    trim($observacion) === ''
+                        ? null
+                        : trim($observacion)
+                )
                 : $observacion,
             'detalles' => $detalles,
         ]);
-    }
-
-    private function obtenerRolProveedorId(): ?int
-    {
-        $id = Role::query()
-            ->where('state', 'a')
-            ->whereRaw('LOWER(nombre) = ?', ['proveedor'])
-            ->value('id');
-
-        return $id === null ? null : (int) $id;
     }
 }

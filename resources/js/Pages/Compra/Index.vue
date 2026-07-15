@@ -75,26 +75,42 @@ const erroresFormulario = computed(() =>
   [...new Set(Object.values(form.errors || {}))],
 );
 
+const proveedorSeleccionado = computed(() =>
+  props.proveedores.find(
+    proveedor =>
+      Number(proveedor.id) === Number(form.id_proveedor),
+  ) || null,
+);
+
+const productosProveedor = computed(() =>
+  proveedorSeleccionado.value?.productos || [],
+);
+
 function formatMoney(value) {
   return `Bs ${Number(value || 0).toFixed(2)}`;
 }
 
-function nombreCompleto(persona) {
-  if (!persona) return 'No asignado';
+function nombreProveedor(proveedor) {
+  if (!proveedor) return 'No asignado';
 
-  return `${persona.nombre || ''} ${persona.apellido || ''}`.trim()
-    || `#${persona.id}`;
+  return proveedor.razon_social
+    || proveedor.nombre_comercial
+    || `Proveedor #${proveedor.id}`;
 }
 
 function seleccionarProducto() {
   detalleError.value = '';
 
-  const producto = props.productos.find(
+  const producto = productosProveedor.value.find(
     item => Number(item.id) === Number(productoId.value),
   );
 
   precioCompra.value = producto
-    ? Number(producto.precio_compra || 0)
+    ? Number(
+        producto.pivot?.precio_referencia
+        ?? producto.precio_compra
+        ?? 0,
+      )
     : 0;
 }
 
@@ -103,6 +119,18 @@ function limpiarDetalleTemporal() {
   cantidad.value = 1;
   precioCompra.value = 0;
   detalleError.value = '';
+}
+
+function cambiarProveedor() {
+  limpiarDetalleTemporal();
+  form.clearErrors('id_proveedor', 'detalles');
+
+  if (form.detalles.length > 0) {
+    form.detalles = [];
+    detalleError.value =
+      'Los productos anteriores fueron retirados porque '
+      + 'cambió el proveedor.';
+  }
 }
 
 function limpiarFormulario() {
@@ -164,7 +192,7 @@ function tieneMasDeDosDecimales(value) {
 function agregarDetalle() {
   detalleError.value = '';
 
-  const producto = props.productos.find(
+  const producto = productosProveedor.value.find(
     item => Number(item.id) === Number(productoId.value),
   );
 
@@ -272,6 +300,13 @@ function validarFormulario() {
     );
   }
 
+  if (!form.id_proveedor) {
+    form.setError(
+      'id_proveedor',
+      'Debe seleccionar un proveedor.',
+    );
+  }
+
   if (!['registrada', 'recibida'].includes(form.estado_compra)) {
     form.setError(
       'estado_compra',
@@ -345,7 +380,7 @@ function guardar() {
 
   form.transform(data => ({
     fecha_compra: data.fecha_compra,
-    id_proveedor: data.id_proveedor || null,
+    id_proveedor: Number(data.id_proveedor),
     estado_compra: data.estado_compra,
     observacion:
       typeof data.observacion === 'string'
@@ -432,7 +467,7 @@ function eliminarCompra() {
               >
                 <td>{{ compra.id }}</td>
                 <td>{{ compra.fecha_compra }}</td>
-                <td>{{ nombreCompleto(compra.proveedor) }}</td>
+                <td>{{ nombreProveedor(compra.proveedor) }}</td>
                 <td>{{ formatMoney(compra.total) }}</td>
                 <td class="text-capitalize">
                   {{ compra.estado_compra }}
@@ -561,6 +596,7 @@ function eliminarCompra() {
                       class="form-label fw-bold"
                     >
                       Proveedor
+                      <span class="text-danger">*</span>
                     </label>
 
                     <select
@@ -572,16 +608,18 @@ function eliminarCompra() {
                           form.errors.id_proveedor,
                       }"
                       :disabled="form.processing"
+                      required
+                      @change="cambiarProveedor"
                     >
                       <option value="">
-                        Sin proveedor asignado
+                        Seleccionar proveedor
                       </option>
                       <option
                         v-for="proveedor in proveedores"
                         :key="proveedor.id"
                         :value="proveedor.id"
                       >
-                        {{ nombreCompleto(proveedor) }}
+                        {{ nombreProveedor(proveedor) }}
                       </option>
                     </select>
 
@@ -596,7 +634,7 @@ function eliminarCompra() {
                       v-if="!proveedores.length"
                       class="form-text text-muted"
                     >
-                      No existen usuarios activos con rol Proveedor.
+                      No existen proveedores comerciales activos.
                     </small>
                   </div>
 
@@ -701,7 +739,8 @@ function eliminarCompra() {
                       class="form-control"
                       :disabled="
                         form.processing
-                        || !productos.length
+                        || !form.id_proveedor
+                        || !productosProveedor.length
                       "
                       @change="seleccionarProducto"
                     >
@@ -709,17 +748,33 @@ function eliminarCompra() {
                         Seleccionar producto
                       </option>
                       <option
-                        v-for="producto in productos"
+                        v-for="producto in productosProveedor"
                         :key="producto.id"
                         :value="producto.id"
                       >
                         {{ producto.nombre }}
                         —
-                        {{ formatMoney(producto.precio_compra) }}
+                        {{
+                          formatMoney(
+                            producto.pivot?.precio_referencia
+                            ?? producto.precio_compra
+                          )
+                        }}
                         —
                         Stock: {{ producto.stock_actual ?? 0 }}
                       </option>
                     </select>
+
+                    <small
+                      v-if="
+                        form.id_proveedor
+                        && !productosProveedor.length
+                      "
+                      class="form-text text-muted"
+                    >
+                      El proveedor seleccionado no tiene
+                      productos asociados.
+                    </small>
                   </div>
 
                   <div class="col-md-2">
@@ -768,7 +823,8 @@ function eliminarCompra() {
                       class="btn btn-success w-100"
                       :disabled="
                         form.processing
-                        || !productos.length
+                        || !form.id_proveedor
+                        || !productosProveedor.length
                       "
                       @click="agregarDetalle"
                     >
@@ -968,7 +1024,7 @@ function eliminarCompra() {
             <div class="modal-body">
               <p>
                 <b>Proveedor:</b>
-                {{ nombreCompleto(showDetails.proveedor) }}
+                {{ nombreProveedor(showDetails.proveedor) }}
               </p>
 
               <p>
