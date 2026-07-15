@@ -112,5 +112,7 @@ const fields = [
     :columns="columns"
     :fields="fields"
     item-label="producto"
+    search-placeholder="Buscar por nombre, descripción, categoría, marca, código QR o precio"
+    :search-keys="['descripcion']"
   />
 </template>

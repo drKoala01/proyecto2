@@ -8,6 +8,8 @@ import {
 } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import NoPermiso from '@/Components/NoPermiso.vue';
+import TableSearch from '@/Components/TableSearch.vue';
+import { useTableSearch } from '@/Composables/useTableSearch';
 
 const props = defineProps({
   usuarios: {
@@ -43,7 +45,6 @@ const canDelete = computed(
   () => Boolean(permisos.value.borrar),
 );
 
-const search = ref('');
 const showForm = ref(false);
 const editando = ref(null);
 const userToDelete = ref(null);
@@ -63,37 +64,25 @@ const form = useForm({
   id_rol: '',
 });
 
-const usuariosFiltrados = computed(() => {
-  const termino = search.value
-    .trim()
-    .toLocaleLowerCase('es');
-
-  if (!termino) {
-    return props.usuarios;
-  }
-
-  return props.usuarios.filter(usuario => {
-    const texto = [
-      usuario.id,
-      usuario.nombre,
-      usuario.apellido,
-      usuario.ci,
-      usuario.telefono,
-      usuario.email,
-      usuario.username,
-      usuario.rol?.nombre,
-    ]
-      .filter(
-        value =>
-          value !== null
-          && value !== undefined,
-      )
-      .join(' ')
-      .toLocaleLowerCase('es');
-
-    return texto.includes(termino);
-  });
-});
+const {
+  query: search,
+  filteredItems: usuariosFiltrados,
+  totalItems: totalUsuarios,
+  filteredCount: usuariosEncontrados,
+} = useTableSearch(
+  () => props.usuarios,
+  usuario => [
+    usuario.id,
+    usuario.nombre,
+    usuario.apellido,
+    usuario.ci,
+    usuario.telefono,
+    usuario.email,
+    usuario.direccion,
+    usuario.username,
+    usuario.rol?.nombre,
+  ],
+);
 
 const erroresFormulario = computed(() =>
   [...new Set(Object.values(form.errors || {}))],
@@ -325,32 +314,14 @@ function eliminarUsuario() {
 
       <div class="card mt-3">
         <div class="card-body">
-          <div class="row mb-3">
-            <div class="col-md-5 ml-auto">
-              <label
-                for="buscar_usuario"
-                class="sr-only"
-              >
-                Buscar usuario
-              </label>
-
-              <div class="input-group">
-                <input
-                  id="buscar_usuario"
-                  v-model="search"
-                  type="search"
-                  class="form-control"
-                  placeholder="Buscar por nombre, CI, correo, teléfono, usuario o rol"
-                />
-
-                <div class="input-group-append">
-                  <span class="input-group-text">
-                    <i class="fas fa-search"></i>
-                  </span>
-                </div>
-              </div>
-            </div>
-          </div>
+          <TableSearch
+            v-model="search"
+            input-id="buscar_usuario"
+            placeholder="Buscar por nombre, CI, correo, teléfono, usuario o rol"
+            :total="totalUsuarios"
+            :filtered="usuariosEncontrados"
+            item-label="usuario(s)"
+          />
 
           <div
             v-if="page.props.errors?.usuario"

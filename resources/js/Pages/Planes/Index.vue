@@ -127,5 +127,12 @@ function motivoBloqueo() {
     :edit-disabled-reason="motivoBloqueo"
     :delete-disabled-reason="motivoBloqueo"
     item-label="plan de pago"
+    search-placeholder="Buscar por pedido, cliente, cuotas, saldo, fecha o estado"
+    :search-keys="[
+      'pedido.cliente.apellido',
+      'pedido.cliente.ci',
+      'pedido.cliente.email',
+      'pedido.cliente.telefono',
+    ]"
   />
 </template>

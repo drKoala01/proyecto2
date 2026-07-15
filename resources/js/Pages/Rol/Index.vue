@@ -8,6 +8,8 @@ import {
 } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import NoPermiso from '@/Components/NoPermiso.vue';
+import TableSearch from '@/Components/TableSearch.vue';
+import { useTableSearch } from '@/Composables/useTableSearch';
 
 const props = defineProps({
   roles: {
@@ -36,6 +38,28 @@ const showPermissions = ref(false);
 const selectedRole = ref(null);
 const deleteProcessing = ref(false);
 const deleteError = ref('');
+
+const {
+  query: busqueda,
+  filteredItems: rolesFiltrados,
+  totalItems: totalRoles,
+  filteredCount: rolesEncontrados,
+} = useTableSearch(
+  () => props.roles,
+  role => [
+    role.id,
+    role.nombre,
+    role.descripcion,
+    role.usuarios_activos_count,
+    (role.privilegios || []).flatMap(privilegio => [
+      privilegio.funcionalidad,
+      privilegio.leer ? 'leer' : '',
+      privilegio.agregar ? 'agregar' : '',
+      privilegio.modificar ? 'modificar' : '',
+      privilegio.borrar ? 'borrar' : '',
+    ]),
+  ],
+);
 
 const addForm = useForm({
   nombre: '',
@@ -372,8 +396,18 @@ function deleteRole() {
             </button>
           </div>
 
-          <div class="card-body table-responsive p-0">
-            <table class="table table-hover mb-0">
+          <div class="card-body">
+            <TableSearch
+              v-model="busqueda"
+              input-id="buscar_rol"
+              placeholder="Buscar por rol, descripción, usuarios o funcionalidad"
+              :total="totalRoles"
+              :filtered="rolesEncontrados"
+              item-label="rol(es)"
+            />
+
+            <div class="table-responsive">
+              <table class="table table-hover mb-0">
               <thead>
                 <tr>
                   <th>ID</th>
@@ -386,7 +420,7 @@ function deleteRole() {
 
               <tbody>
                 <tr
-                  v-for="role in roles"
+                  v-for="role in rolesFiltrados"
                   :key="role.id"
                 >
                   <td>{{ role.id }}</td>
@@ -429,16 +463,20 @@ function deleteRole() {
                   </td>
                 </tr>
 
-                <tr v-if="!roles.length">
+                <tr v-if="!rolesFiltrados.length">
                   <td
                     colspan="5"
                     class="text-center text-muted py-4"
                   >
-                    No existen roles activos.
+                    {{ totalRoles
+                      ? 'No se encontraron roles.'
+                      : 'No existen roles activos.'
+                    }}
                   </td>
                 </tr>
               </tbody>
-            </table>
+              </table>
+            </div>
           </div>
         </div>
       </div>

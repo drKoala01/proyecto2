@@ -3,6 +3,8 @@ import { computed, ref } from 'vue';
 import { router, useForm, usePage } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import NoPermiso from '@/Components/NoPermiso.vue';
+import TableSearch from '@/Components/TableSearch.vue';
+import { useTableSearch } from '@/Composables/useTableSearch';
 
 const props = defineProps({
   title: { type: String, required: true },
@@ -13,6 +15,11 @@ const props = defineProps({
   fields: { type: Array, default: () => [] },
   options: { type: Object, default: () => ({}) },
   itemLabel: { type: String, default: 'registro' },
+  searchPlaceholder: {
+    type: String,
+    default: 'Buscar por cualquier dato visible',
+  },
+  searchKeys: { type: Array, default: () => [] },
   canEditItem: { type: Function, default: null },
   canDeleteItem: { type: Function, default: null },
   editDisabledReason: { type: Function, default: null },
@@ -69,6 +76,35 @@ function getValue(item, path) {
       item,
     ) ?? '';
 }
+
+const {
+  query: search,
+  filteredItems,
+  totalItems,
+  filteredCount,
+} = useTableSearch(
+  () => props.items,
+  item => [
+    item.id,
+    ...props.columns
+      .filter(column => column.searchable !== false)
+      .flatMap(column => {
+        if (typeof column.searchValue === 'function') {
+          return column.searchValue(item);
+        }
+
+        const keys = Array.isArray(column.searchKeys)
+          ? column.searchKeys
+          : [column.key];
+
+        return [
+          ...keys.map(key => getValue(item, key)),
+          formatValue(item, column),
+        ];
+      }),
+    ...props.searchKeys.map(key => getValue(item, key)),
+  ],
+);
 
 function formatValue(item, column) {
   const value = getValue(item, column.key);
@@ -299,6 +335,15 @@ function uniqueErrors(form) {
 
       <div class="card table-responsive mt-3">
         <div class="card-body">
+          <TableSearch
+            v-model="search"
+            :input-id="`buscar-${routeName}`"
+            :placeholder="searchPlaceholder"
+            :total="totalItems"
+            :filtered="filteredCount"
+            :item-label="`${itemLabel}(s)`"
+          />
+
           <table class="table table-hover table-sm align-middle">
             <thead class="table-light">
               <tr>
@@ -311,7 +356,7 @@ function uniqueErrors(form) {
             </thead>
 
             <tbody>
-              <tr v-for="item in items" :key="item.id">
+              <tr v-for="item in filteredItems" :key="item.id">
                 <td>{{ item.id }}</td>
 
                 <td v-for="column in columns" :key="column.key">
@@ -343,12 +388,15 @@ function uniqueErrors(form) {
                 </td>
               </tr>
 
-              <tr v-if="!items.length">
+              <tr v-if="!filteredItems.length">
                 <td
                   :colspan="columns.length + 2"
                   class="text-center text-muted py-4"
                 >
-                  No existen registros activos.
+                  {{ totalItems
+                    ? 'No se encontraron coincidencias.'
+                    : 'No existen registros activos.'
+                  }}
                 </td>
               </tr>
             </tbody>

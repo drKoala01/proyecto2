@@ -8,6 +8,8 @@ import {
 } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import NoPermiso from '@/Components/NoPermiso.vue';
+import TableSearch from '@/Components/TableSearch.vue';
+import { useTableSearch } from '@/Composables/useTableSearch';
 
 const props = defineProps({
   compras: { type: Array, default: () => [] },
@@ -41,6 +43,35 @@ const estadosCompra = [
   { value: 'registrada', label: 'Registrada' },
   { value: 'recibida', label: 'Recibida' },
 ];
+
+const {
+  query: busqueda,
+  filteredItems: comprasFiltradas,
+  totalItems: totalCompras,
+  filteredCount: comprasEncontradas,
+} = useTableSearch(
+  () => props.compras,
+  compra => [
+    compra.id,
+    compra.fecha_compra,
+    compra.total,
+    compra.estado_compra,
+    compra.observacion,
+    compra.proveedor?.razon_social,
+    compra.proveedor?.nombre_comercial,
+    compra.proveedor?.nit,
+    compra.proveedor?.nombre_contacto,
+    compra.proveedor?.telefono,
+    compra.proveedor?.email,
+    (compra.detalles || []).flatMap(detalle => [
+      detalle.producto?.nombre,
+      detalle.producto?.codigo_qr,
+      detalle.cantidad,
+      detalle.precio_compra,
+      detalle.subtotal,
+    ]),
+  ],
+);
 
 function hoyLocal() {
   const fecha = new Date();
@@ -447,6 +478,15 @@ function eliminarCompra() {
 
       <div class="card table-responsive mt-3">
         <div class="card-body">
+          <TableSearch
+            v-model="busqueda"
+            input-id="buscar_compra"
+            placeholder="Buscar por ID, fecha, proveedor, estado, producto o total"
+            :total="totalCompras"
+            :filtered="comprasEncontradas"
+            item-label="compra(s)"
+          />
+
           <table class="table table-hover table-sm align-middle">
             <thead class="table-light">
               <tr>
@@ -462,7 +502,7 @@ function eliminarCompra() {
 
             <tbody>
               <tr
-                v-for="compra in compras"
+                v-for="compra in comprasFiltradas"
                 :key="compra.id"
               >
                 <td>{{ compra.id }}</td>
@@ -504,12 +544,15 @@ function eliminarCompra() {
                 </td>
               </tr>
 
-              <tr v-if="!compras.length">
+              <tr v-if="!comprasFiltradas.length">
                 <td
                   colspan="7"
                   class="text-center text-muted py-4"
                 >
-                  No existen compras activas.
+                  {{ totalCompras
+                    ? 'No se encontraron compras.'
+                    : 'No existen compras activas.'
+                  }}
                 </td>
               </tr>
             </tbody>

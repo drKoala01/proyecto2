@@ -102,5 +102,10 @@ function motivoBloqueo() {
     :edit-disabled-reason="motivoBloqueo"
     :delete-disabled-reason="motivoBloqueo"
     item-label="cuota"
+    search-placeholder="Buscar por plan, pedido, número de cuota, fecha, monto o estado"
+    :search-keys="[
+      'plan_pago.estado_plan',
+      'pagofacil_transaction_id',
+    ]"
   />
 </template>

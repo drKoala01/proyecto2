@@ -143,5 +143,14 @@ function motivoEliminar() {
     :can-delete-item="entregaEliminable"
     :delete-disabled-reason="motivoEliminar"
     item-label="entrega"
+    search-placeholder="Buscar por pedido, cliente, repartidor, fecha, dirección o estado"
+    :search-keys="[
+      'pedido.cliente.apellido',
+      'pedido.cliente.email',
+      'pedido.cliente.telefono',
+      'repartidor.apellido',
+      'repartidor.email',
+      'observacion',
+    ]"
   />
 </template>

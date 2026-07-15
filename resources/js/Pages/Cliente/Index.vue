@@ -8,6 +8,8 @@ import {
 } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import NoPermiso from '@/Components/NoPermiso.vue';
+import TableSearch from '@/Components/TableSearch.vue';
+import { useTableSearch } from '@/Composables/useTableSearch';
 
 const props = defineProps({
   clientes: {
@@ -30,7 +32,6 @@ const canAdd = computed(() => Boolean(permisos.value.agregar));
 const canEdit = computed(() => Boolean(permisos.value.modificar));
 const canDelete = computed(() => Boolean(permisos.value.borrar));
 
-const search = ref('');
 const showForm = ref(false);
 const editando = ref(null);
 const clienteToDelete = ref(null);
@@ -49,32 +50,27 @@ const form = useForm({
   password_confirmation: '',
 });
 
-const clientesFiltrados = computed(() => {
-  const termino = search.value.trim().toLocaleLowerCase('es');
-
-  if (!termino) return props.clientes;
-
-  return props.clientes.filter(cliente => {
-    const texto = [
-      cliente.id,
-      cliente.nombre,
-      cliente.apellido,
-      cliente.ci,
-      cliente.telefono,
-      cliente.email,
-      cliente.username,
-      cliente.direccion,
-      cliente.creador?.nombre,
-      cliente.creador?.apellido,
-      cliente.creador?.email,
-    ]
-      .filter(value => value !== null && value !== undefined)
-      .join(' ')
-      .toLocaleLowerCase('es');
-
-    return texto.includes(termino);
-  });
-});
+const {
+  query: search,
+  filteredItems: clientesFiltrados,
+  totalItems: totalClientes,
+  filteredCount: clientesEncontrados,
+} = useTableSearch(
+  () => props.clientes,
+  cliente => [
+    cliente.id,
+    cliente.nombre,
+    cliente.apellido,
+    cliente.ci,
+    cliente.telefono,
+    cliente.email,
+    cliente.username,
+    cliente.direccion,
+    cliente.creador?.nombre,
+    cliente.creador?.apellido,
+    cliente.creador?.email,
+  ],
+);
 
 const erroresFormulario = computed(() =>
   [...new Set(Object.values(form.errors || {}))],
@@ -248,27 +244,14 @@ function eliminarCliente() {
 
       <div class="card mt-3">
         <div class="card-body">
-          <div class="row mb-3">
-            <div class="col-md-6 ml-auto">
-              <label for="buscar_cliente" class="sr-only">
-                Buscar cliente
-              </label>
-              <div class="input-group">
-                <input
-                  id="buscar_cliente"
-                  v-model="search"
-                  type="search"
-                  class="form-control"
-                  placeholder="Buscar por nombre, CI, correo, teléfono, usuario o registrador"
-                />
-                <div class="input-group-append">
-                  <span class="input-group-text">
-                    <i class="fas fa-search"></i>
-                  </span>
-                </div>
-              </div>
-            </div>
-          </div>
+          <TableSearch
+            v-model="search"
+            input-id="buscar_cliente"
+            placeholder="Buscar por nombre, CI, correo, teléfono, usuario o registrador"
+            :total="totalClientes"
+            :filtered="clientesEncontrados"
+            item-label="cliente(s)"
+          />
 
           <div class="table-responsive">
             <table class="table table-hover table-sm align-middle">

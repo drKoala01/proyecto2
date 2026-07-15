@@ -13,6 +13,8 @@ import {
 } from 'vue';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import NoPermiso from '@/Components/NoPermiso.vue';
+import TableSearch from '@/Components/TableSearch.vue';
+import { useTableSearch } from '@/Composables/useTableSearch';
 
 const props = defineProps({
   proveedores: {
@@ -30,7 +32,6 @@ const props = defineProps({
 });
 
 const page = usePage();
-const busqueda = ref('');
 const modalAbierto = ref(false);
 const editandoId = ref(null);
 const eliminandoId = ref(null);
@@ -64,36 +65,32 @@ const form = useForm({
   productos: [],
 });
 
-const proveedoresFiltrados = computed(() => {
-  const termino = String(busqueda.value || '')
-    .trim()
-    .toLowerCase();
-
-  if (!termino) {
-    return props.proveedores;
-  }
-
-  return props.proveedores.filter(proveedor => {
-    const productos = (proveedor.productos || [])
-      .map(producto => producto.nombre)
-      .join(' ');
-
-    return [
-      proveedor.razon_social,
-      proveedor.nombre_comercial,
-      proveedor.nit,
-      proveedor.nombre_contacto,
-      proveedor.telefono,
-      proveedor.email,
-      proveedor.direccion,
-      productos,
-    ]
-      .filter(Boolean)
-      .join(' ')
-      .toLowerCase()
-      .includes(termino);
-  });
-});
+const {
+  query: busqueda,
+  filteredItems: proveedoresFiltrados,
+  totalItems: totalProveedores,
+  filteredCount: proveedoresEncontrados,
+} = useTableSearch(
+  () => props.proveedores,
+  proveedor => [
+    proveedor.id,
+    proveedor.razon_social,
+    proveedor.nombre_comercial,
+    proveedor.nit,
+    proveedor.nombre_contacto,
+    proveedor.telefono,
+    proveedor.email,
+    proveedor.direccion,
+    proveedor.observacion,
+    (proveedor.productos || []).flatMap(producto => [
+      producto.nombre,
+      producto.codigo_qr,
+      producto.pivot?.codigo_proveedor,
+      producto.pivot?.precio_referencia,
+      producto.pivot?.plazo_entrega_dias,
+    ]),
+  ],
+);
 
 const tituloModal = computed(() =>
   editandoId.value
@@ -277,44 +274,14 @@ onBeforeUnmount(() => {
           </div>
 
           <div class="card-body">
-            <div class="row mb-3">
-              <div class="col-lg-6">
-                <label
-                  for="buscar-proveedor"
-                  class="sr-only"
-                >
-                  Buscar proveedores
-                </label>
-
-                <div class="input-group">
-                  <div class="input-group-prepend">
-                    <span class="input-group-text">
-                      <i class="fas fa-search"></i>
-                    </span>
-                  </div>
-
-                  <input
-                    id="buscar-proveedor"
-                    v-model="busqueda"
-                    type="search"
-                    class="form-control"
-                    placeholder="
-                      Buscar por razón social, NIT,
-                      contacto, correo o producto
-                    "
-                    autocomplete="off"
-                  >
-                </div>
-              </div>
-
-              <div
-                class="col-lg-6 text-lg-right
-                       text-muted mt-2 mt-lg-0"
-              >
-                {{ proveedoresFiltrados.length }}
-                proveedor(es) activo(s)
-              </div>
-            </div>
+            <TableSearch
+              v-model="busqueda"
+              input-id="buscar-proveedor"
+              placeholder="Buscar por razón social, NIT, contacto, correo o producto"
+              :total="totalProveedores"
+              :filtered="proveedoresEncontrados"
+              item-label="proveedor(es)"
+            />
 
             <div class="table-responsive">
               <table

@@ -3,6 +3,8 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { Head, router, useForm, usePage } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import NoPermiso from '@/Components/NoPermiso.vue';
+import TableSearch from '@/Components/TableSearch.vue';
+import { useTableSearch } from '@/Composables/useTableSearch';
 import RegistrarPagoModal from './RegistrarPago.vue';
 import PlanPagoModal from './PlanPago.vue';
 
@@ -43,6 +45,35 @@ const showDelete = ref(null);
 const showDetails = ref(null);
 const registrarPago = ref(null);
 const planPago = ref(null);
+
+const {
+  query: busqueda,
+  filteredItems: pedidosFiltrados,
+  totalItems: totalPedidos,
+  filteredCount: pedidosEncontrados,
+} = useTableSearch(
+  () => props.pedidos,
+  pedido => [
+    pedido.id,
+    pedido.fecha_pedido,
+    pedido.total,
+    pedido.estado_pedido,
+    pedido.observacion,
+    pedido.cliente?.nombre,
+    pedido.cliente?.apellido,
+    pedido.cliente?.ci,
+    pedido.cliente?.telefono,
+    pedido.cliente?.email,
+    pedido.cliente?.username,
+    (pedido.detalles || []).flatMap(detalle => [
+      detalle.producto?.nombre,
+      detalle.producto?.codigo_qr,
+      detalle.cantidad,
+      detalle.precio_venta,
+      detalle.subtotal,
+    ]),
+  ],
+);
 
 const productoId = ref('');
 const cantidad = ref(1);
@@ -263,6 +294,18 @@ function eliminarPedido() {
 
       <div class="card table-responsive mt-3">
         <div class="card-body">
+          <TableSearch
+            v-model="busqueda"
+            input-id="buscar_pedido"
+            :placeholder="esCliente
+              ? 'Buscar por ID, fecha, estado o producto'
+              : 'Buscar por ID, cliente, fecha, estado, producto o total'
+            "
+            :total="totalPedidos"
+            :filtered="pedidosEncontrados"
+            item-label="pedido(s)"
+          />
+
           <table class="table table-hover table-sm align-middle">
             <thead class="table-light">
               <tr>
@@ -276,7 +319,7 @@ function eliminarPedido() {
               </tr>
             </thead>
             <tbody>
-              <tr v-for="pedido in pedidos" :key="pedido.id">
+              <tr v-for="pedido in pedidosFiltrados" :key="pedido.id">
                 <td>{{ pedido.id }}</td>
                 <td>{{ pedido.fecha_pedido }}</td>
                 <td>{{ nombreCompleto(pedido.cliente) }}</td>
@@ -299,11 +342,15 @@ function eliminarPedido() {
                   </button>
                 </td>
               </tr>
-              <tr v-if="!pedidos.length">
+              <tr v-if="!pedidosFiltrados.length">
                 <td colspan="7" class="text-center text-muted py-4">
-                  {{ esCliente
-                    ? 'Todavía no tienes pedidos activos.'
-                    : 'No existen pedidos activos.' }}
+                  {{ totalPedidos
+                    ? 'No se encontraron pedidos.'
+                    : (
+                      esCliente
+                        ? 'Todavía no tienes pedidos activos.'
+                        : 'No existen pedidos activos.'
+                    ) }}
                 </td>
               </tr>
             </tbody>

@@ -112,5 +112,7 @@ function motivoBloqueo(movimiento) {
     :edit-disabled-reason="motivoBloqueo"
     :delete-disabled-reason="motivoBloqueo"
     item-label="movimiento de inventario"
+    search-placeholder="Buscar por producto, tipo, fecha, origen, cantidad o descripción"
+    :search-keys="['producto.marca', 'producto.codigo_qr', 'origen_id']"
   />
 </template>

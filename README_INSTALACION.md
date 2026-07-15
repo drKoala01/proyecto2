@@ -1,67 +1,141 @@
-# Corrección: aislamiento de pedidos para el rol Cliente
+# Parche: buscadores funcionales en todos los listados
 
-## Problema corregido
+## Objetivo
 
-Antes, un usuario con rol Cliente:
+Este parche estandariza el buscador de los listados del sistema Distribuidora Carla.
 
-- recibía todos los pedidos activos;
-- recibía la lista completa de clientes;
-- podía seleccionar otro cliente al crear un pedido;
-- podía alterar `id_cliente`, `estado_pedido` y `precio_venta` desde el navegador;
-- podía ver pagos asociados a pedidos de otros clientes desde el módulo Pagos.
+Características:
 
-## Comportamiento nuevo
+- búsqueda instantánea sin recargar la página;
+- ignora mayúsculas y minúsculas;
+- ignora tildes y diacríticos;
+- permite escribir varias palabras y exige que todas coincidan;
+- botón para limpiar la búsqueda;
+- contador de registros encontrados;
+- mensaje cuando no existen coincidencias;
+- conserva permisos, botones, modales y acciones actuales;
+- no requiere migraciones ni cambios en PostgreSQL;
+- no agrega dependencias NPM.
 
-### Cliente
+## Módulos cubiertos
 
-- ve únicamente pedidos cuyo `id_cliente` coincide con su usuario autenticado;
-- al crear un pedido, el servidor fuerza `id_cliente = auth()->id()`;
-- el formulario muestra su identidad y no presenta selector de clientes;
-- el servidor fuerza el estado inicial `pendiente`;
-- el servidor obtiene el precio de venta desde `productos.precio_venta`;
-- no puede modificar ni eliminar pedidos;
-- en el módulo Pagos solo recibe pagos y pedidos propios.
+1. Usuarios.
+2. Roles y matriz de acceso.
+3. Registro de clientes.
+4. Proveedores.
+5. Productos.
+6. Compras.
+7. Inventario.
+8. Pedidos / Mis pedidos.
+9. Entregas.
+10. Pagos.
+11. Planes de pago.
+12. Cuotas.
+13. Mis cuotas del cliente.
 
-### Usuarios internos
+El módulo Reportes conserva sus filtros especializados por fecha y producto, porque no es un CRUD de listado único.
 
-Administrador, Vendedor y demás roles autorizados conservan la vista global
-y el selector de clientes.
+## Archivos nuevos
 
-## Archivos
+- `resources/js/Components/TableSearch.vue`
+- `resources/js/Composables/useTableSearch.js`
 
-- `app/Http/Controllers/PedidoController.php`
-- `app/Http/Controllers/PagoController.php`
+## Archivos modificados
+
+- `resources/js/Components/CrudIndex.vue`
+- `resources/js/Pages/Usuario/Index.vue`
+- `resources/js/Pages/Rol/Index.vue`
+- `resources/js/Pages/Cliente/Index.vue`
+- `resources/js/Pages/Cliente/MisCuotas.vue`
+- `resources/js/Pages/Proveedor/Index.vue`
+- `resources/js/Pages/Producto/Index.vue`
+- `resources/js/Pages/Compra/Index.vue`
+- `resources/js/Pages/Inventario/Index.vue`
 - `resources/js/Pages/Pedido/Index.vue`
+- `resources/js/Pages/Entrega/Index.vue`
+- `resources/js/Pages/Pago/Index.vue`
+- `resources/js/Pages/Planes/Index.vue`
+- `resources/js/Pages/Cuota/Index.vue`
 
-## Instalación
+## Instalación segura
 
-Copie el contenido del ZIP sobre la raíz del proyecto y reemplace los archivos.
-
-Después ejecute:
+Ejecutar desde la raíz del proyecto:
 
 ```powershell
+git add .
+git commit -m "Respaldo antes de unificar buscadores"
+```
+
+Descomprimir el ZIP y copiar la carpeta `resources` sobre la raíz del proyecto, aceptando reemplazar los archivos indicados.
+
+Después ejecutar:
+
+```powershell
+Remove-Item public\hot -Force -ErrorAction SilentlyContinue
 php artisan optimize:clear
 npm run build
 ```
 
-Si está usando ngrok, reinicie `php artisan serve` y recargue con `Ctrl + F5`.
+Para iniciar Laravel:
 
-## Verificación manual
-
-1. Inicie sesión como Cliente.
-2. Abra `/pedido`.
-3. Confirme que solo se muestran sus pedidos.
-4. Pulse `Agregar`.
-5. Confirme que no aparece un selector de clientes.
-6. Cree un pedido.
-7. Revise en Tinker:
-
-```php
-App\Models\Pedido::latest('id')->first(['id', 'id_cliente', 'estado_pedido']);
+```powershell
+php artisan serve --host=127.0.0.1 --port=8000
 ```
 
-`id_cliente` debe ser el ID del cliente autenticado y `estado_pedido` debe ser
-`pendiente`.
+No ejecutar:
 
-8. Inicie sesión como Administrador o Vendedor y confirme que conserva la
-vista global y el selector de clientes.
+```powershell
+php artisan migrate:fresh
+```
+
+Este parche no incluye migraciones ni seeders.
+
+## Validación funcional
+
+En cada módulo:
+
+1. Confirmar que aparece el buscador sobre la tabla.
+2. Buscar por un texto visible del registro.
+3. Probar una palabra con mayúsculas y minúsculas.
+4. Probar una palabra con y sin tilde, por ejemplo `José` y `Jose`.
+5. Escribir dos palabras, por ejemplo `cliente ana`.
+6. Confirmar que el contador cambia.
+7. Pulsar el botón `X` para limpiar.
+8. Confirmar que los botones Editar, Eliminar, Ver detalle, Pago y QR mantienen su comportamiento.
+
+Pruebas rápidas recomendadas:
+
+- Usuarios: nombre, CI, correo, usuario o rol.
+- Roles: nombre, descripción, cantidad de usuarios o funcionalidad.
+- Proveedores: razón social, NIT, contacto o producto.
+- Compras: ID, fecha, proveedor, producto, estado o total.
+- Pedidos: ID, cliente, fecha, producto, estado o total.
+- Inventario: producto, tipo, origen, fecha o descripción.
+- Cuotas: plan, pedido, número, vencimiento, monto o estado.
+
+## Reversión
+
+Antes de hacer un nuevo commit, se puede restaurar el respaldo con:
+
+```powershell
+git restore resources/js/Components/CrudIndex.vue
+git restore resources/js/Pages/Usuario/Index.vue
+git restore resources/js/Pages/Rol/Index.vue
+git restore resources/js/Pages/Cliente/Index.vue
+git restore resources/js/Pages/Cliente/MisCuotas.vue
+git restore resources/js/Pages/Proveedor/Index.vue
+git restore resources/js/Pages/Producto/Index.vue
+git restore resources/js/Pages/Compra/Index.vue
+git restore resources/js/Pages/Inventario/Index.vue
+git restore resources/js/Pages/Pedido/Index.vue
+git restore resources/js/Pages/Entrega/Index.vue
+git restore resources/js/Pages/Pago/Index.vue
+git restore resources/js/Pages/Planes/Index.vue
+git restore resources/js/Pages/Cuota/Index.vue
+
+Remove-Item resources\js\Components\TableSearch.vue -Force
+Remove-Item resources\js\Composables\useTableSearch.js -Force
+
+php artisan optimize:clear
+npm run build
+```

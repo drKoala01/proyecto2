@@ -8,6 +8,8 @@ import {
   ref,
 } from 'vue';
 import AppLayout from '@/Layouts/AppLayout.vue';
+import TableSearch from '@/Components/TableSearch.vue';
+import { useTableSearch } from '@/Composables/useTableSearch';
 
 const props = defineProps({
   planes: {
@@ -35,6 +37,37 @@ const props = defineProps({
 });
 
 const generandoId = ref(null);
+
+const {
+  query: busqueda,
+  filteredItems: planesFiltrados,
+  totalItems: totalPlanes,
+  filteredCount: planesEncontrados,
+} = useTableSearch(
+  () => props.planes,
+  plan => [
+    plan.id,
+    plan.id_pedido,
+    plan.fecha_inicio,
+    plan.total_deuda,
+    plan.saldo_pendiente,
+    plan.estado_plan,
+    (plan.pedido?.detalles || []).flatMap(detalle => [
+      detalle.producto?.nombre,
+      detalle.producto?.codigo_qr,
+    ]),
+    (plan.cuotas || []).flatMap(cuota => [
+      cuota.id,
+      cuota.numero_cuota,
+      cuota.fecha_vencimiento,
+      cuota.monto,
+      cuota.estado_cuota,
+      cuota.estado_visual,
+      cuota.fecha_pago,
+      cuota.transaccion_qr?.estado,
+    ]),
+  ],
+);
 
 const nombreCliente = computed(() => {
   if (!props.cliente) return 'Cliente';
@@ -202,8 +235,17 @@ function generarQr(cuota) {
               </div>
             </div>
 
+            <TableSearch
+              v-model="busqueda"
+              input-id="buscar_mis_cuotas"
+              placeholder="Buscar por plan, pedido, producto, estado, fecha o monto"
+              :total="totalPlanes"
+              :filtered="planesEncontrados"
+              item-label="plan(es)"
+            />
+
             <div
-              v-for="plan in planes"
+              v-for="plan in planesFiltrados"
               :key="plan.id"
               class="card card-outline card-secondary mt-3"
             >
@@ -350,7 +392,7 @@ function generarQr(cuota) {
             </div>
 
             <div
-              v-if="!planes.length"
+              v-if="!planesFiltrados.length"
               class="text-center py-5"
             >
               <i
@@ -358,11 +400,16 @@ function generarQr(cuota) {
                        fa-4x text-muted mb-3"
               ></i>
               <h2 class="h5">
-                No tienes planes de pago activos
+                {{ totalPlanes
+                  ? 'No se encontraron planes o cuotas.'
+                  : 'No tienes planes de pago activos'
+                }}
               </h2>
               <p class="text-muted mb-0">
-                Cuando un pedido tenga un plan de pago,
-                sus cuotas aparecerán aquí.
+                {{ totalPlanes
+                  ? 'Prueba con otro término o limpia la búsqueda.'
+                  : 'Cuando un pedido tenga un plan de pago, sus cuotas aparecerán aquí.'
+                }}
               </p>
             </div>
           </div>
