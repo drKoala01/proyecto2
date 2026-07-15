@@ -2,6 +2,7 @@
 
 namespace Database\Factories;
 
+use App\Models\Role;
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
@@ -18,12 +19,18 @@ class UserFactory extends Factory
         return [
             'nombre' => fake()->firstName(),
             'apellido' => fake()->lastName(),
-            'ci' => fake()->numerify('#######'),
+            'ci' => fake()->unique()->numerify('#######'),
             'telefono' => fake()->numerify('7#######'),
             'email' => fake()->unique()->safeEmail(),
             'direccion' => fake()->address(),
             'username' => fake()->unique()->userName(),
-            'id_rol' => 1,
+            'id_rol' => fn (): int => Role::query()->firstOrCreate(
+                ['nombre' => 'Cliente'],
+                [
+                    'descripcion' => 'Rol base para pruebas automatizadas',
+                    'state' => 'a',
+                ]
+            )->id,
             'state' => 'a',
             'email_verified_at' => now(),
             'password' => static::$password ??= Hash::make('password'),
@@ -33,7 +40,7 @@ class UserFactory extends Factory
 
     public function unverified(): static
     {
-        return $this->state(fn (array $attributes) => [
+        return $this->state(fn (array $attributes): array => [
             'email_verified_at' => null,
         ]);
     }
