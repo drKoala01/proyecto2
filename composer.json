@@ -11,7 +11,7 @@
         "php": "^8.2",
         "guzzlehttp/guzzle": "^7.12.1",
         "inertiajs/inertia-laravel": "^2.0",
-        "jeroennoten/laravel-adminlte": "*",
+        "jeroennoten/laravel-adminlte": "^3.16",
         "laravel-lang/lang": "^15.26",
         "laravel/framework": "^12.61.1",
         "laravel/tinker": "^2.9",
