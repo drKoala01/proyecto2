@@ -16,6 +16,16 @@ const props = defineProps({
   clienteActual: { type: Object, default: null },
 });
 
+const estadosPedido = [
+  { value: 'pendiente', label: 'Pendiente' },
+  { value: 'confirmado', label: 'Confirmado' },
+  { value: 'en preparacion', label: 'En preparación' },
+  { value: 'enviado', label: 'Enviado' },
+  { value: 'entregado', label: 'Entregado' },
+  { value: 'cancelado', label: 'Cancelado' },
+  { value: 'anulado', label: 'Anulado' },
+];
+
 const page = usePage();
 const usuarioAutenticado = computed(() => page.props.auth?.user || null);
 const esCliente = computed(() => {
@@ -439,13 +449,20 @@ function eliminarPedido() {
                   </div>
                   <div class="col-md-3">
                     <label class="form-label fw-bold">Estado</label>
-                    <input
-                      type="text"
+                    <select
                       class="form-control"
                       v-model="form.estado_pedido"
-                      :readonly="esCliente"
+                      :disabled="esCliente"
                       required
                     >
+                      <option
+                        v-for="estado in estadosPedido"
+                        :key="estado.value"
+                        :value="estado.value"
+                      >
+                        {{ estado.label }}
+                      </option>
+                    </select>
                     <div v-if="form.errors.estado_pedido" class="text-danger small">{{ form.errors.estado_pedido }}</div>
                   </div>
                   <div class="col-md-2">
