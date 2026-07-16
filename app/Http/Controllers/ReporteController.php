@@ -53,6 +53,8 @@ class ReporteController extends Controller
 
         $pedidosQuery = Pedido::query()
             ->where('state', 'a')
+            // Excluye pedidos cancelados o anulados de los indicadores comerciales.
+            ->whereNotIn('estado_pedido', ['cancelado', 'anulado'])
             ->when($fechaDesde, fn ($query) => $query->whereDate('fecha_pedido', '>=', $fechaDesde))
             ->when($fechaHasta, fn ($query) => $query->whereDate('fecha_pedido', '<=', $fechaHasta))
             ->when($productoId, function ($query) use ($productoId) {
@@ -84,6 +86,17 @@ class ReporteController extends Controller
         $pagosQuery = Pago::query()
             ->where('state', 'a')
             ->where('estado_pago', 'pagado')
+            ->whereExists(function (QueryBuilder $subquery): void {
+                $subquery
+                    ->selectRaw('1')
+                    ->from('pedidos as pe_pago_total')
+                    ->whereColumn('pe_pago_total.id', 'pagos.id_pedido')
+                    ->where('pe_pago_total.state', 'a')
+                    ->whereNotIn(
+                        'pe_pago_total.estado_pedido',
+                        ['cancelado', 'anulado']
+                    );
+            })
             ->when($fechaDesde, fn ($query) => $query->whereDate('fecha_pago', '>=', $fechaDesde))
             ->when($fechaHasta, fn ($query) => $query->whereDate('fecha_pago', '<=', $fechaHasta))
             ->when($productoId, function ($query) use ($productoId) {
@@ -116,6 +129,7 @@ class ReporteController extends Controller
             ->where('cuotas.state', 'a')
             ->where('pp_cp.state', 'a')
             ->where('pe_cp.state', 'a')
+            ->whereNotIn('pe_cp.estado_pedido', ['cancelado', 'anulado'])
             ->where('cuotas.estado_cuota', 'pendiente')
             ->when($fechaDesde, fn ($query) => $query->whereDate('cuotas.fecha_vencimiento', '>=', $fechaDesde))
             ->when($fechaHasta, fn ($query) => $query->whereDate('cuotas.fecha_vencimiento', '<=', $fechaHasta))
@@ -152,6 +166,7 @@ class ReporteController extends Controller
             ->where('p.state', 'a')
             ->where('dp.state', 'a')
             ->where('pe.state', 'a')
+            ->whereNotIn('pe.estado_pedido', ['cancelado', 'anulado'])
             ->when($fechaDesde, fn ($query) => $query->whereDate('pe.fecha_pedido', '>=', $fechaDesde))
             ->when($fechaHasta, fn ($query) => $query->whereDate('pe.fecha_pedido', '<=', $fechaHasta))
             ->when($productoId, fn ($query) => $query->where('p.id', $productoId))
@@ -229,6 +244,7 @@ class ReporteController extends Controller
             ->join('detalle_pedido as dp', 'pe.id', '=', 'dp.id_pedido')
             ->join('productos as p', 'dp.id_producto', '=', 'p.id')
             ->where('pe.state', 'a')
+            ->whereNotIn('pe.estado_pedido', ['cancelado', 'anulado'])
             ->where('dp.state', 'a')
             ->where('p.state', 'a')
             ->when($fechaDesde, fn ($query) => $query->whereDate('pe.fecha_pedido', '>=', $fechaDesde))
@@ -251,6 +267,8 @@ class ReporteController extends Controller
         $pagosDetalleQuery = DB::table('pagos as pa')
             ->leftJoin('pedidos as pe', 'pa.id_pedido', '=', 'pe.id')
             ->where('pa.state', 'a')
+            ->where('pe.state', 'a')
+            ->whereNotIn('pe.estado_pedido', ['cancelado', 'anulado'])
             ->when($fechaDesde, fn ($query) => $query->whereDate('pa.fecha_pago', '>=', $fechaDesde))
             ->when($fechaHasta, fn ($query) => $query->whereDate('pa.fecha_pago', '<=', $fechaHasta))
             ->when($productoId, function ($query) use ($productoId) {
@@ -289,6 +307,7 @@ class ReporteController extends Controller
             ->join('pedidos as pe', 'pp.id_pedido', '=', 'pe.id')
             ->where('pp.state', 'a')
             ->where('pe.state', 'a')
+            ->whereNotIn('pe.estado_pedido', ['cancelado', 'anulado'])
             ->when($fechaDesde, fn ($query) => $query->whereDate('pp.fecha_inicio', '>=', $fechaDesde))
             ->when($fechaHasta, fn ($query) => $query->whereDate('pp.fecha_inicio', '<=', $fechaHasta))
             ->when($productoId, function ($query) use ($productoId) {
@@ -322,6 +341,7 @@ class ReporteController extends Controller
             ->where('c.state', 'a')
             ->where('pp.state', 'a')
             ->where('pe.state', 'a')
+            ->whereNotIn('pe.estado_pedido', ['cancelado', 'anulado'])
             ->where('c.estado_cuota', 'pendiente')
             ->whereDate('c.fecha_vencimiento', '<', now()->toDateString())
             ->when($fechaDesde, fn ($query) => $query->whereDate('c.fecha_vencimiento', '>=', $fechaDesde))
