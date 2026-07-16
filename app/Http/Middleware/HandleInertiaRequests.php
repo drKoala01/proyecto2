@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Services\MenuDinamicoService;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
 
@@ -34,6 +35,11 @@ class HandleInertiaRequests extends Middleware
                 ->get();
         }
 
+        $menu = app(MenuDinamicoService::class)->paraUsuario(
+            $usuario,
+            $privilegios
+        );
+
         $contadorPagina = [
             'clave' => $request->attributes->get('contador.clave'),
             'nombre' => $request->attributes->get(
@@ -59,6 +65,7 @@ class HandleInertiaRequests extends Middleware
                         ],
                     ])
                     ->all(),
+                'menu' => $menu,
             ],
             'contadorPagina' => $contadorPagina,
 

@@ -10,6 +10,7 @@ const flashSuccess = computed(() => page.props.flash?.success);
 const errors = computed(() => page.props.errors || {});
 const hasErrors = computed(() => Object.keys(errors.value).length > 0);
 const userEstilo = computed(() => user.value ? user.value.estilo : null);
+const menu = computed(() => page.props.auth?.menu ?? []);
 const openMenu = ref(null);
 const fontSize = ref(localStorage.getItem('dc-font-size') || 'normal');
 const highContrast = ref(localStorage.getItem('dc-high-contrast') === '1');
@@ -19,36 +20,31 @@ const can = (funcionalidad) => {
   return page.props.auth.privilegios?.[funcionalidad]?.leer;
 };
 
-const isActive = (path) => page.url === path || page.url.startsWith(path + '?');
+const normalizePath = (value) => {
+  const path = String(value || '/').split('?')[0].replace(/\/+$/, '');
+  return path || '/';
+};
 
-const toggleMenu = (menu) => {
-  openMenu.value = openMenu.value === menu ? null : menu;
+const isActive = (path) => {
+  const currentPath = normalizePath(page.url);
+  const targetPath = normalizePath(path);
+
+  return currentPath === targetPath
+    || (targetPath !== '/' && currentPath.startsWith(`${targetPath}/`));
+};
+
+const menuHasActiveChild = (item) => (
+  Array.isArray(item.children)
+  && item.children.some(child => isActive(child.active_path || child.ruta))
+);
+
+const toggleMenu = (menuKey) => {
+  openMenu.value = openMenu.value === menuKey ? null : menuKey;
 };
 
 const setInitialMenu = () => {
-  const url = page.url || '';
-  if (url.startsWith('/usuario') || url.startsWith('/rol')) {
-    openMenu.value = 'administracion';
-  } else if (
-    url.startsWith('/proveedor')
-    || url.startsWith('/producto')
-    || url.startsWith('/compra')
-    || url.startsWith('/inventario')
-  ) {
-    openMenu.value = 'abastecimiento';
-  } else if (
-    url.startsWith('/clientes')
-    || url.startsWith('/mis-cuotas')
-    || url.startsWith('/pedido')
-    || url.startsWith('/entrega')
-    || url.startsWith('/pago')
-    || url.startsWith('/planes')
-    || url.startsWith('/cuota')
-  ) {
-    openMenu.value = 'operaciones';
-  } else if (url.startsWith('/reportes') || url.startsWith('/estadisticas') || url.startsWith('/dashboard')) {
-    openMenu.value = 'reportes';
-  }
+  const activeGroup = menu.value.find(item => menuHasActiveChild(item));
+  openMenu.value = activeGroup?.clave ?? null;
 };
 
 const temaPorHorario = () => {
@@ -169,7 +165,7 @@ watch(userEstilo, (nuevoEstilo) => {
   cambiarFondo(nuevoEstilo);
 }, { immediate: true });
 
-watch(() => page.url, () => setInitialMenu());
+watch([() => page.url, menu], () => setInitialMenu(), { deep: true });
 
 onMounted(() => {
   setInitialMenu();
@@ -376,55 +372,65 @@ const logout = () => {
       <div class="sidebar">
         <nav class="mt-2">
           <ul class="nav nav-pills nav-sidebar flex-column" role="menu">
-            <li class="nav-item" :class="{ 'menu-is-opening menu-open': openMenu === 'administracion' }" v-if="can('Usuario') || can('Rol')">
-              <a href="#" class="nav-link" @click.prevent="toggleMenu('administracion')">
-                <i class="nav-icon fas fa-cogs"></i>
-                <p>Administración <i class="fas fa-angle-left right"></i></p>
-              </a>
-              <ul class="nav nav-treeview" v-show="openMenu === 'administracion'">
-                <li class="nav-item" v-if="can('Usuario')"><Link :href="route('usuario.index')" class="nav-link" :class="{ active: isActive('/usuario') }"><i class="far fa-circle nav-icon"></i><p>Usuarios</p></Link></li>
-                <li class="nav-item" v-if="can('Rol')"><Link :href="route('rol.index')" class="nav-link" :class="{ active: isActive('/rol') }"><i class="far fa-circle nav-icon"></i><p>Roles</p></Link></li>
-              </ul>
-            </li>
+            <li
+              v-for="item in menu"
+              :key="item.id"
+              class="nav-item"
+              :class="{
+                'menu-is-opening menu-open': item.children.length > 0
+                  && openMenu === item.clave,
+              }"
+            >
+              <template v-if="item.children.length > 0">
+                <a
+                  href="#"
+                  class="nav-link"
+                  :class="{ active: menuHasActiveChild(item) }"
+                  :aria-expanded="openMenu === item.clave"
+                  @click.prevent="toggleMenu(item.clave)"
+                >
+                  <i :class="['nav-icon', item.icono]" aria-hidden="true"></i>
+                  <p>
+                    {{ item.nombre }}
+                    <i class="right fas fa-angle-left" aria-hidden="true"></i>
+                  </p>
+                </a>
 
-            <li class="nav-item" :class="{ 'menu-is-opening menu-open': openMenu === 'abastecimiento' }" v-if="can('Proveedor') || can('Producto') || can('Compra') || can('Inventario')">
-              <a href="#" class="nav-link" @click.prevent="toggleMenu('abastecimiento')">
-                <i class="nav-icon fas fa-warehouse"></i>
-                <p>Abastecimiento <i class="right fas fa-angle-left"></i></p>
-              </a>
-              <ul class="nav nav-treeview" v-show="openMenu === 'abastecimiento'">
-                <li class="nav-item" v-if="can('Proveedor')"><Link :href="route('proveedor.index')" class="nav-link" :class="{ active: isActive('/proveedor') }"><i class="far fa-circle nav-icon"></i><p>Proveedores</p></Link></li>
-                <li class="nav-item" v-if="can('Producto')"><Link :href="route('producto.index')" class="nav-link" :class="{ active: isActive('/producto') }"><i class="far fa-circle nav-icon"></i><p>Productos</p></Link></li>
-                <li class="nav-item" v-if="can('Compra')"><Link :href="route('compra.index')" class="nav-link" :class="{ active: isActive('/compra') }"><i class="far fa-circle nav-icon"></i><p>Compras</p></Link></li>
-                <li class="nav-item" v-if="can('Inventario')"><Link :href="route('inventario.index')" class="nav-link" :class="{ active: isActive('/inventario') }"><i class="far fa-circle nav-icon"></i><p>Inventario</p></Link></li>
-              </ul>
-            </li>
+                <ul
+                  class="nav nav-treeview"
+                  v-show="openMenu === item.clave"
+                >
+                  <li
+                    v-for="child in item.children"
+                    :key="child.id"
+                    class="nav-item"
+                  >
+                    <Link
+                      :href="child.ruta"
+                      class="nav-link"
+                      :class="{
+                        active: isActive(child.active_path || child.ruta),
+                      }"
+                    >
+                      <i
+                        :class="[child.icono, 'nav-icon']"
+                        aria-hidden="true"
+                      ></i>
+                      <p>{{ child.nombre }}</p>
+                    </Link>
+                  </li>
+                </ul>
+              </template>
 
-            <li class="nav-item" :class="{ 'menu-is-opening menu-open': openMenu === 'operaciones' }" v-if="can('RegistroCliente') || can('MisCuotas') || can('Pedido') || can('Entrega') || can('Pago') || can('PlanPago') || can('Cuota')">
-              <a href="#" class="nav-link" @click.prevent="toggleMenu('operaciones')">
-                <i class="nav-icon fas fa-truck-loading"></i>
-                <p>Operaciones <i class="right fas fa-angle-left"></i></p>
-              </a>
-              <ul class="nav nav-treeview" v-show="openMenu === 'operaciones'">
-                <li class="nav-item" v-if="can('RegistroCliente')"><Link :href="route('cliente.index')" class="nav-link" :class="{ active: isActive('/clientes') }"><i class="far fa-circle nav-icon"></i><p>Clientes</p></Link></li>
-                <li class="nav-item" v-if="can('Pedido')"><Link :href="route('pedido.index')" class="nav-link" :class="{ active: isActive('/pedido') }"><i class="far fa-circle nav-icon"></i><p>Pedidos</p></Link></li>
-                <li class="nav-item" v-if="can('MisCuotas')"><Link :href="route('mis-cuotas.index')" class="nav-link" :class="{ active: isActive('/mis-cuotas') }"><i class="fas fa-file-invoice-dollar nav-icon"></i><p>Mis cuotas</p></Link></li>
-                <li class="nav-item" v-if="can('Entrega')"><Link :href="route('entrega.index')" class="nav-link" :class="{ active: isActive('/entrega') }"><i class="far fa-circle nav-icon"></i><p>Entregas</p></Link></li>
-                <li class="nav-item" v-if="can('Pago')"><Link :href="route('pago.index')" class="nav-link" :class="{ active: isActive('/pago') }"><i class="far fa-circle nav-icon"></i><p>Pagos</p></Link></li>
-                <li class="nav-item" v-if="can('PlanPago')"><Link :href="route('planes.index')" class="nav-link" :class="{ active: isActive('/planes') }"><i class="far fa-circle nav-icon"></i><p>Plan de pago</p></Link></li>
-                <li class="nav-item" v-if="can('Cuota')"><Link :href="route('cuota.index')" class="nav-link" :class="{ active: isActive('/cuota') }"><i class="far fa-circle nav-icon"></i><p>Cuotas</p></Link></li>
-              </ul>
-            </li>
-
-            <li class="nav-item" :class="{ 'menu-is-opening menu-open': openMenu === 'reportes' }" v-if="can('Reportes')">
-              <a href="#" class="nav-link" @click.prevent="toggleMenu('reportes')">
-                <i class="nav-icon fas fa-chart-bar"></i>
-                <p>Reportes <i class="fas fa-angle-left right"></i></p>
-              </a>
-              <ul class="nav nav-treeview" v-show="openMenu === 'reportes'">
-                <li class="nav-item"><Link :href="route('reportes.index')" class="nav-link" :class="{ active: isActive('/reportes') || isActive('/dashboard') }"><i class="far fa-circle nav-icon"></i><p>Resumen general</p></Link></li>
-                <li class="nav-item"><Link :href="route('estadisticas.index')" class="nav-link" :class="{ active: isActive('/estadisticas') }"><i class="far fa-circle nav-icon"></i><p>Estadísticas de acceso</p></Link></li>
-              </ul>
+              <Link
+                v-else
+                :href="item.ruta"
+                class="nav-link"
+                :class="{ active: isActive(item.active_path || item.ruta) }"
+              >
+                <i :class="['nav-icon', item.icono]" aria-hidden="true"></i>
+                <p>{{ item.nombre }}</p>
+              </Link>
             </li>
           </ul>
         </nav>

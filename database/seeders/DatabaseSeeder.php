@@ -13,6 +13,7 @@ class DatabaseSeeder extends Seeder
             RoleSeeder::class,
             UserSeeder::class,
             PrivilegioSeeder::class,
+            MenuItemSeeder::class,
             ProductoSeeder::class,
             ProveedorSeeder::class,
             ProveedorProductoSeeder::class,
