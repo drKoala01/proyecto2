@@ -7,6 +7,7 @@ use App\Models\Cuota;
 use App\Models\Pago;
 use App\Models\Pedido;
 use App\Models\PlanPago;
+use App\Services\NotificacionSistemaService;
 use App\Services\PagoFacilService;
 use App\Services\PlanPagoService;
 use Carbon\Carbon;
@@ -34,7 +35,8 @@ class PlanPagoController extends Controller
 
     public function __construct(
         protected PagoFacilService $pagoService,
-        protected PlanPagoService $planPagoService
+        protected PlanPagoService $planPagoService,
+        protected NotificacionSistemaService $notificacionService
     ) {
     }
 
@@ -105,9 +107,10 @@ class PlanPagoController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $data = $this->validarPlanSimple($request);
+        $actor = $request->user();
 
         try {
-            DB::transaction(function () use ($data): void {
+            DB::transaction(function () use ($data, $actor): void {
                 $pedido = Pedido::query()
                     ->where('state', 'a')
                     ->lockForUpdate()
@@ -142,6 +145,11 @@ class PlanPagoController extends Controller
 
                 $this->crearCuotas($plan, $cuotas);
                 $pedido->update(['estado_pedido' => 'plan de pago']);
+
+                $this->notificacionService->notificarPlanHabilitado(
+                    $plan,
+                    $actor
+                );
             }, 3);
         } catch (QueryException $exception) {
             if ($this->esViolacionUnica($exception)) {
@@ -167,9 +175,14 @@ class PlanPagoController extends Controller
         Pedido $pedido
     ): RedirectResponse {
         $data = $this->validarPlanDetallado($request);
+        $actor = $request->user();
 
         try {
-            DB::transaction(function () use ($pedido, $data): void {
+            DB::transaction(function () use (
+                $pedido,
+                $data,
+                $actor
+            ): void {
                 $pedidoBloqueado = Pedido::query()
                     ->where('state', 'a')
                     ->lockForUpdate()
@@ -201,6 +214,11 @@ class PlanPagoController extends Controller
                 $pedidoBloqueado->update([
                     'estado_pedido' => 'plan de pago',
                 ]);
+
+                $this->notificacionService->notificarPlanHabilitado(
+                    $plan,
+                    $actor
+                );
             }, 3);
         } catch (QueryException $exception) {
             if ($this->esViolacionUnica($exception)) {

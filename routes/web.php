@@ -6,6 +6,7 @@ use App\Http\Controllers\CompraController;
 use App\Http\Controllers\CuotaController;
 use App\Http\Controllers\EntregaController;
 use App\Http\Controllers\InventarioController;
+use App\Http\Controllers\NotificacionController;
 use App\Http\Controllers\PagoController;
 use App\Http\Controllers\PagoFacilWebHookController;
 use App\Http\Controllers\PedidoController;
@@ -49,6 +50,14 @@ Route::middleware('auth')->group(function (): void {
 
         abort(403, 'Tu usuario no tiene módulos habilitados.');
     })->name('dashboard');
+
+    Route::get('/notificaciones/resumen', [NotificacionController::class, 'resumen'])
+        ->name('notificaciones.resumen');
+    Route::post('/notificaciones/{notificacion}/leer', [NotificacionController::class, 'marcarLeida'])
+        ->whereUuid('notificacion')
+        ->name('notificaciones.leer');
+    Route::post('/notificaciones/leer-todas', [NotificacionController::class, 'marcarTodasLeidas'])
+        ->name('notificaciones.leerTodas');
 
     Route::get('/mis-cuotas', [ClienteCuotaController::class, 'index'])
         ->middleware('permiso:MisCuotas,leer')

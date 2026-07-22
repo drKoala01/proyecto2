@@ -8,6 +8,7 @@ use App\Models\Pedido;
 use App\Models\Producto;
 use App\Models\Role;
 use App\Models\Usuario;
+use App\Services\NotificacionSistemaService;
 use App\Services\StockService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -109,7 +110,8 @@ class PedidoController extends Controller
 
     public function store(
         Request $request,
-        StockService $stockService
+        StockService $stockService,
+        NotificacionSistemaService $notificacionService
     ): RedirectResponse {
         /*
          * Esta normalización ocurre antes de validar para que un cliente
@@ -118,8 +120,14 @@ class PedidoController extends Controller
         $this->forzarDatosPedidoCliente($request);
 
         $data = $this->validarPedido($request);
+        $actor = $request->user();
 
-        DB::transaction(function () use ($data, $stockService): void {
+        DB::transaction(function () use (
+            $data,
+            $stockService,
+            $notificacionService,
+            $actor
+        ): void {
             $pedido = Pedido::query()->create([
                 'fecha_pedido' => $data['fecha_pedido'],
                 'id_cliente' => $data['id_cliente'],
@@ -136,6 +144,12 @@ class PedidoController extends Controller
             );
 
             $pedido->update(['total' => $total]);
+            $pedido->refresh();
+
+            $notificacionService->notificarPedidoCreado(
+                $pedido,
+                $actor
+            );
         }, 3);
 
         return to_route('pedido.index')->with(

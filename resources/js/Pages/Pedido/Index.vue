@@ -48,6 +48,10 @@ const canEdit = computed(
 const canDelete = computed(
   () => !esCliente.value && !!privilegios.value.borrar,
 );
+const canCreatePlan = computed(() => (
+  !esCliente.value
+  && !!page.props.auth?.privilegios?.PlanPago?.agregar
+));
 
 const showForm = ref(false);
 const editando = ref(null);
@@ -231,6 +235,16 @@ function tienePlanActivo(pedido) {
   return !!pedido?.plan_pago;
 }
 
+function pedidoPermitePlan(pedido) {
+  const estado = String(pedido?.estado_pedido || '')
+    .trim()
+    .toLowerCase();
+
+  return !tienePlanActivo(pedido)
+    && !['cancelado', 'anulado', 'pagado'].includes(estado)
+    && Number(pedido?.total || 0) > 0;
+}
+
 function totalPagado(pedido) {
   return (pedido?.pagos || [])
     .filter((pago) => pago.state === 'a' && pago.estado_pago === 'pagado')
@@ -253,6 +267,28 @@ function cerrarFormulario() {
   form.clearErrors();
 }
 
+function abrirPedidoDesdeNotificacion() {
+  const pedidoId = Number(
+    new URLSearchParams(window.location.search).get('plan') || 0,
+  );
+
+  if (!pedidoId) return;
+
+  const pedido = props.pedidos.find(
+    item => Number(item.id) === pedidoId,
+  );
+
+  if (!pedido) return;
+
+  if (canCreatePlan.value && pedidoPermitePlan(pedido)) {
+    planPago.value = pedido;
+  } else {
+    showDetails.value = pedido;
+  }
+
+  window.history.replaceState({}, '', window.location.pathname);
+}
+
 function manejarEscape(event) {
   if (event.key !== 'Escape') return;
 
@@ -273,6 +309,7 @@ function manejarEscape(event) {
 
 onMounted(() => {
   window.addEventListener('keydown', manejarEscape);
+  abrirPedidoDesdeNotificacion();
 });
 
 onBeforeUnmount(() => {
@@ -341,7 +378,7 @@ function eliminarPedido() {
                   <button v-if="canEdit" class="btn btn-success btn-sm mr-1" @click="registrarPago = pedido">
                     Registrar pago
                   </button>
-                  <button v-if="canEdit" class="btn btn-info btn-sm mr-1" :disabled="tienePlanActivo(pedido) || pedido.estado_pedido === 'pagado'" @click="planPago = pedido">
+                  <button v-if="canCreatePlan" class="btn btn-info btn-sm mr-1" :disabled="!pedidoPermitePlan(pedido)" @click="planPago = pedido">
                     Plan de pago
                   </button>
                   <button v-if="canEdit" class="btn btn-warning btn-sm mr-1" @click="abrirEditar(pedido)">

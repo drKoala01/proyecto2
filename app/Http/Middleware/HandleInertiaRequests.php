@@ -3,6 +3,7 @@
 namespace App\Http\Middleware;
 
 use App\Services\MenuDinamicoService;
+use App\Services\NotificacionSistemaService;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
 
@@ -40,6 +41,13 @@ class HandleInertiaRequests extends Middleware
             $privilegios
         );
 
+        $notificaciones = $usuario !== null
+            ? app(NotificacionSistemaService::class)->resumen($usuario)
+            : [
+                'no_leidas' => 0,
+                'items' => [],
+            ];
+
         $contadorPagina = [
             'clave' => $request->attributes->get('contador.clave'),
             'nombre' => $request->attributes->get(
@@ -66,6 +74,7 @@ class HandleInertiaRequests extends Middleware
                     ])
                     ->all(),
                 'menu' => $menu,
+                'notificaciones' => $notificaciones,
             ],
             'contadorPagina' => $contadorPagina,
 

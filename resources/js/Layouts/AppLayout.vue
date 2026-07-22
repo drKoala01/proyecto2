@@ -1,6 +1,6 @@
 <script setup>
 import { Link, useForm, usePage, router } from '@inertiajs/vue3';
-import { computed, onMounted, ref, watch, nextTick } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import ControlSidebar from '../Components/ControlSidebar.vue';
 import Footer from '../Components/Footer.vue';
 
@@ -11,7 +11,27 @@ const errors = computed(() => page.props.errors || {});
 const hasErrors = computed(() => Object.keys(errors.value).length > 0);
 const userEstilo = computed(() => user.value ? user.value.estilo : null);
 const menu = computed(() => page.props.auth?.menu ?? []);
+const notificaciones = ref(
+  page.props.auth?.notificaciones ?? { no_leidas: 0, items: [] },
+);
+const notificacionesNoLeidas = computed(
+  () => Number(notificaciones.value?.no_leidas || 0),
+);
+const etiquetaNotificaciones = computed(() => {
+  const cantidad = notificacionesNoLeidas.value;
+
+  if (cantidad === 0) return 'No tienes notificaciones nuevas';
+  if (cantidad === 1) return 'Tienes 1 notificación nueva';
+
+  return `Tienes ${cantidad} notificaciones nuevas`;
+});
+const contadorCampana = computed(() => (
+  notificacionesNoLeidas.value > 99
+    ? '99+'
+    : notificacionesNoLeidas.value
+));
 const openMenu = ref(null);
+let intervaloNotificaciones = null;
 const fontSize = ref(localStorage.getItem('dc-font-size') || 'normal');
 const highContrast = ref(localStorage.getItem('dc-high-contrast') === '1');
 const logoUrl = '/logo.png';
@@ -167,6 +187,69 @@ watch(userEstilo, (nuevoEstilo) => {
 
 watch([() => page.url, menu], () => setInitialMenu(), { deep: true });
 
+watch(
+  () => page.props.auth?.notificaciones,
+  (nuevoResumen) => {
+    if (nuevoResumen) {
+      notificaciones.value = nuevoResumen;
+    }
+  },
+  { deep: true },
+);
+
+const refrescarNotificaciones = async () => {
+  if (!user.value || document.hidden) return;
+
+  try {
+    const response = await fetch(route('notificaciones.resumen'), {
+      method: 'GET',
+      credentials: 'same-origin',
+      headers: {
+        Accept: 'application/json',
+        'X-Requested-With': 'XMLHttpRequest',
+      },
+    });
+
+    if (!response.ok) return;
+
+    notificaciones.value = await response.json();
+  } catch (error) {
+    // El sondeo es auxiliar: una falla temporal no interrumpe la aplicación.
+  }
+};
+
+const abrirNotificacion = (notificacion) => {
+  const destino = notificacion?.url || '#';
+
+  router.post(
+    route('notificaciones.leer', notificacion.id),
+    {},
+    {
+      preserveScroll: true,
+      onSuccess: () => {
+        if (destino && destino !== '#') {
+          router.visit(destino);
+        } else {
+          refrescarNotificaciones();
+        }
+      },
+    },
+  );
+};
+
+const marcarTodasLeidas = () => {
+  if (notificacionesNoLeidas.value === 0) return;
+
+  router.post(
+    route('notificaciones.leerTodas'),
+    {},
+    {
+      preserveScroll: true,
+      onSuccess: () => refrescarNotificaciones(),
+    },
+  );
+};
+
 onMounted(() => {
   setInitialMenu();
   aplicarAccesibilidad();
@@ -175,6 +258,18 @@ onMounted(() => {
       window.$('[data-widget="pushmenu"]').PushMenu?.('init');
     }
   });
+
+  refrescarNotificaciones();
+  intervaloNotificaciones = window.setInterval(
+    refrescarNotificaciones,
+    20000,
+  );
+});
+
+onBeforeUnmount(() => {
+  if (intervaloNotificaciones !== null) {
+    window.clearInterval(intervaloNotificaciones);
+  }
 });
 
 const form = useForm({
@@ -275,6 +370,77 @@ const logout = () => {
               </div>
             </div>
           </form>
+        </li>
+
+        <li class="nav-item dropdown">
+          <a
+            class="nav-link"
+            data-toggle="dropdown"
+            href="#"
+            role="button"
+            aria-haspopup="true"
+            :aria-label="etiquetaNotificaciones"
+            title="Notificaciones"
+          >
+            <i class="far fa-bell" aria-hidden="true"></i>
+            <span
+              v-if="notificacionesNoLeidas > 0"
+              class="badge badge-warning navbar-badge"
+            >
+              {{ contadorCampana }}
+            </span>
+          </a>
+
+          <div
+            class="dropdown-menu dropdown-menu-lg dropdown-menu-right dc-notifications-menu"
+          >
+            <span class="dropdown-item dropdown-header">
+              {{ etiquetaNotificaciones }}
+            </span>
+            <div class="dropdown-divider"></div>
+
+            <template v-if="notificaciones.items?.length">
+              <button
+                v-for="notificacion in notificaciones.items"
+                :key="notificacion.id"
+                type="button"
+                class="dropdown-item dc-notification-item"
+                :class="{ 'dc-notification-unread': !notificacion.leida }"
+                @click="abrirNotificacion(notificacion)"
+              >
+                <div class="d-flex align-items-start">
+                  <i
+                    :class="[notificacion.icono, 'mr-3', 'mt-1']"
+                    aria-hidden="true"
+                  ></i>
+                  <span class="dc-notification-content">
+                    <strong class="d-block">
+                      {{ notificacion.titulo }}
+                    </strong>
+                    <span class="d-block text-sm">
+                      {{ notificacion.mensaje }}
+                    </span>
+                    <small class="text-muted">
+                      {{ notificacion.creada_hace }}
+                    </small>
+                  </span>
+                </div>
+              </button>
+              <div class="dropdown-divider"></div>
+              <button
+                type="button"
+                class="dropdown-item dropdown-footer text-center"
+                :disabled="notificacionesNoLeidas === 0"
+                @click="marcarTodasLeidas"
+              >
+                Marcar todas como leídas
+              </button>
+            </template>
+
+            <span v-else class="dropdown-item text-center text-muted py-3">
+              No tienes notificaciones.
+            </span>
+          </div>
         </li>
 
         <li class="nav-item dropdown">
@@ -476,4 +642,9 @@ const logout = () => {
 .loading-content { text-align: center; }
 .nav-treeview { display: block; }
 .nav-sidebar .menu-open > .nav-link .right { transform: rotate(-90deg); transition: transform .2s ease; }
+.dc-notifications-menu { max-height: 70vh; overflow-y: auto; }
+.dc-notification-item { white-space: normal; border: 0; }
+.dc-notification-content { min-width: 0; flex: 1; }
+.dc-notification-unread { border-left: 3px solid var(--dc-primary); background: var(--dc-surface-2) !important; }
+.dc-notification-item:disabled { cursor: default; }
 </style>
