@@ -34,7 +34,7 @@ const openMenu = ref(null);
 let intervaloNotificaciones = null;
 const fontSize = ref(localStorage.getItem('dc-font-size') || 'normal');
 const highContrast = ref(localStorage.getItem('dc-high-contrast') === '1');
-const logoUrl = '/logo.png';
+const logoUrl = '/inf513/grupo12sc/proyecto2/public/logo.png';
 
 const can = (funcionalidad) => {
   return page.props.auth.privilegios?.[funcionalidad]?.leer;

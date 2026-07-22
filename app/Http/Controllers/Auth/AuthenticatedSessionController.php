@@ -74,7 +74,7 @@ class AuthenticatedSessionController extends Controller
             $usuario->email
         );
 
-        return redirect()->intended(route('dashboard', absolute: false));
+        return redirect()->intended(route('dashboard'));
     }
 
     /**

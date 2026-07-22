@@ -122,7 +122,7 @@ class MenuDinamicoService
         $ruta = null;
 
         if ($item->route_name !== null && Route::has($item->route_name)) {
-            $ruta = route($item->route_name, absolute: false);
+            $ruta = route($item->route_name);
         }
 
         return [
