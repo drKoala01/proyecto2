@@ -155,6 +155,7 @@ class PagoFacilWebHookController extends Controller
                             'message' =>
                                 'La notificación ya fue procesada anteriormente.',
                             'idempotente' => true,
+        'values' => true,
                         ];
                     }
 
@@ -196,6 +197,7 @@ class PagoFacilWebHookController extends Controller
                             'message' =>
                                 "Notificación recibida con estado {$estado}; no se registró el pago.",
                             'idempotente' => false,
+        'values' => true,
                         ];
                     }
 
@@ -232,6 +234,7 @@ class PagoFacilWebHookController extends Controller
                                 ? 'Transacción académica confirmada por Bs 0,01. El monto comercial fue aplicado al pedido o cuota.'
                                 : 'Pago confirmado y registrado correctamente.',
                         'idempotente' => false,
+        'values' => true,
                     ];
                 },
                 3
@@ -292,6 +295,7 @@ class PagoFacilWebHookController extends Controller
             'status' => 1,
             'message' => $resultado['message'],
             'idempotente' => $resultado['idempotente'],
+        'values' => true,
         ]);
     }
 

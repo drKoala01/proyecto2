@@ -1,8 +1,21 @@
 <script setup>
 import { Head, Link } from '@inertiajs/vue3';
+
+import {
+
+  onBeforeUnmount,
+
+  onMounted,
+
+  ref,
+
+} from 'vue';
+
+import axios from 'axios';
+import { route } from 'ziggy-js';
 import AppLayout from '@/Layouts/AppLayout.vue';
 
-defineProps({
+const props = defineProps({
   pedido: {
     type: Object,
     required: true,
@@ -28,6 +41,376 @@ defineProps({
     default: '',
   },
 });
+
+
+
+const pagoConfirmado = ref(
+
+  props.pedido.estado_pedido === 'pagado',
+
+);
+
+
+
+const verificandoPago = ref(false);
+
+
+
+let temporizadorEstado = null;
+
+
+
+function detenerConsultaEstado() {
+
+  if (temporizadorEstado !== null) {
+
+    window.clearInterval(temporizadorEstado);
+
+    temporizadorEstado = null;
+
+  }
+
+}
+
+
+
+
+
+function mostrarConfirmacionPago() {
+
+  if (
+
+    document.getElementById(
+
+      'pago-pedido-confirmado-overlay',
+
+    )
+
+  ) {
+
+    return;
+
+  }
+
+
+
+  const overlay = document.createElement('div');
+
+
+
+  overlay.id =
+
+    'pago-pedido-confirmado-overlay';
+
+
+
+  overlay.style.cssText = [
+
+    'position: fixed',
+
+    'inset: 0',
+
+    'z-index: 99999',
+
+    'display: flex',
+
+    'align-items: center',
+
+    'justify-content: center',
+
+    'padding: 20px',
+
+    'background: rgba(0, 0, 0, 0.60)',
+
+  ].join(';');
+
+
+
+  const tarjeta = document.createElement('div');
+
+
+
+  tarjeta.style.cssText = [
+
+    'width: 100%',
+
+    'max-width: 430px',
+
+    'padding: 38px 30px',
+
+    'background: white',
+
+    'border-radius: 16px',
+
+    'box-shadow: 0 20px 60px rgba(0,0,0,.30)',
+
+    'text-align: center',
+
+    'font-family: Arial, sans-serif',
+
+  ].join(';');
+
+
+
+  tarjeta.innerHTML = `
+
+    <div style="
+
+      width: 88px;
+
+      height: 88px;
+
+      margin: 0 auto 22px;
+
+      border-radius: 50%;
+
+      display: flex;
+
+      align-items: center;
+
+      justify-content: center;
+
+      background: #198754;
+
+      color: white;
+
+      font-size: 52px;
+
+      font-weight: bold;
+
+    ">
+
+      ✓
+
+    </div>
+
+
+
+    <h2 style="
+
+      margin: 0 0 14px;
+
+      color: #198754;
+
+      font-size: 25px;
+
+      font-weight: 700;
+
+    ">
+
+      ¡Pago realizado correctamente!
+
+    </h2>
+
+
+
+    <p style="
+
+      margin: 0 0 25px;
+
+      color: #606770;
+
+      font-size: 16px;
+
+      line-height: 1.5;
+
+    ">
+
+      El pago del pedido fue confirmado
+
+      y registrado correctamente.
+
+    </p>
+
+
+
+    <button
+
+      type="button"
+
+      id="cerrar-pago-pedido-confirmado"
+
+      style="
+
+        width: 100%;
+
+        padding: 12px 20px;
+
+        border: 0;
+
+        border-radius: 7px;
+
+        background: #198754;
+
+        color: white;
+
+        font-size: 16px;
+
+        font-weight: 600;
+
+        cursor: pointer;
+
+      "
+
+    >
+
+      Cerrar
+
+    </button>
+
+  `;
+
+
+
+  overlay.appendChild(tarjeta);
+
+  document.body.appendChild(overlay);
+
+
+
+  document
+
+    .getElementById(
+
+      'cerrar-pago-pedido-confirmado',
+
+    )
+
+    .addEventListener('click', () => {
+
+      window.location.href =
+
+        window.location.pathname.replace(
+
+          /\/pedidos\/\d+\/pagar-qr\/?$/,
+
+          '/pedido',
+
+        );
+
+    });
+
+}
+
+
+
+async function consultarEstadoPago() {
+
+  if (
+
+    pagoConfirmado.value
+
+    || verificandoPago.value
+
+  ) {
+
+    return;
+
+  }
+
+
+
+  verificandoPago.value = true;
+
+
+
+  try {
+
+    const urlEstado = window.location.pathname.replace(
+
+      /\/pagar-qr\/?$/,
+
+      '/estado-pagofacil',
+
+    );
+
+
+
+    const respuesta = await axios.get(
+
+      urlEstado,
+
+      {
+
+        params: {
+
+          payment_number:
+
+            props.paymentNumber,
+
+        },
+
+        headers: {
+
+          Accept: 'application/json',
+
+        },
+
+      },
+
+    );
+
+
+
+    if (respuesta.data.pagado) {
+
+      pagoConfirmado.value = true;
+
+      mostrarConfirmacionPago();
+
+      detenerConsultaEstado();
+
+    }
+
+  } catch (error) {
+
+    console.error(
+
+      'No se pudo consultar el estado del pago.',
+
+      error,
+
+    );
+
+  } finally {
+
+    verificandoPago.value = false;
+
+  }
+
+}
+
+
+
+onMounted(() => {
+
+  consultarEstadoPago();
+
+
+
+  if (!pagoConfirmado.value) {
+
+    temporizadorEstado = window.setInterval(
+
+      consultarEstadoPago,
+
+      3000,
+
+    );
+
+  }
+
+});
+
+
+
+onBeforeUnmount(() => {
+
+  detenerConsultaEstado();
+
+});
+
+
 
 function formatMoney(value) {
   return new Intl.NumberFormat('es-BO', {
@@ -156,5 +539,89 @@ function formatMoney(value) {
         </div>
       </div>
     </div>
+
+
+    <div
+
+      v-if="false"
+
+      class="position-fixed top-0 start-0 w-100 h-100 d-flex align-items-center justify-content-center p-3"
+
+      style="z-index: 2000; background: rgba(0, 0, 0, 0.55);"
+
+    >
+
+      <div
+
+        class="card border-0 shadow-lg text-center"
+
+        style="width: 100%; max-width: 430px;"
+
+      >
+
+        <div class="card-body p-4 p-md-5">
+
+          <div
+
+            class="d-flex align-items-center justify-content-center mx-auto mb-4 rounded-circle bg-success text-white"
+
+            style="width: 90px; height: 90px; font-size: 52px;"
+
+          >
+
+            ✓
+
+          </div>
+
+
+
+          <h3 class="fw-bold text-success mb-3">
+
+            ¡Pago realizado correctamente!
+
+          </h3>
+
+
+
+          <p class="text-muted mb-2">
+
+            El pago del pedido #{{ pedido.id }}
+
+            fue confirmado y registrado.
+
+          </p>
+
+
+
+          <p class="fw-bold mb-4">
+
+            Monto aplicado:
+
+            {{ formatMoney(montoObjetivo) }}
+
+          </p>
+
+
+
+          <Link
+
+            :href="route('pedido.index')"
+
+            class="btn btn-success w-100"
+
+          >
+
+            Cerrar
+
+          </Link>
+
+        </div>
+
+      </div>
+
+    </div>
+
+
+
   </AppLayout>
 </template>

@@ -252,6 +252,20 @@ Route::middleware('auth')->group(function (): void {
         ->middleware('permiso:Pago,agregar')
         ->name('planes.pedido.pagarQR');
 
+
+
+    Route::get(
+
+        '/pedidos/{pedido}/estado-pagofacil',
+
+        [PlanPagoController::class, 'estadoPagoFacil']
+
+    )
+
+        ->middleware('permiso:Pago,agregar')
+
+        ->name('planes.pedido.estadoPagoFacil');
+
     Route::post('/cuotas/{cuota}/pagar-qr', [PlanPagoController::class, 'pagarCuota2'])
         ->middleware([
             'permiso:Cuota,modificar',

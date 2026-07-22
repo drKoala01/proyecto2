@@ -46,7 +46,8 @@ return [
 
         'callback_url' =>
             env('PAGOFACIL_CALLBACK_URL'),
-
+          'payment_method' =>
+          (int) env('PAGOFACIL_PAYMENT_METHOD', 4),
         /*
          * real      = cobra el saldo real del pedido o la cuota.
          * academico = realiza una transacción real por el importe

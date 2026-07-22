@@ -364,6 +364,114 @@ class PlanPagoController extends Controller
         );
     }
 
+    public function estadoPagoFacil(
+
+        Request $request,
+
+        Pedido $pedido
+
+    ): \Illuminate\Http\JsonResponse {
+
+        $paymentNumber = trim(
+
+            (string) $request->query(
+
+                'payment_number',
+
+                ''
+
+            )
+
+        );
+
+
+
+        $query = \App\Models\PagoFacilTransaccion::query()
+
+            ->where('id_pedido', $pedido->id)
+
+            ->where('state', 'a');
+
+
+
+        if ($paymentNumber !== '') {
+
+            $query->where(
+
+                'payment_number',
+
+                $paymentNumber
+
+            );
+
+        }
+
+
+
+        $transaccion = $query
+
+            ->latest('id')
+
+            ->first();
+
+
+
+        $pedido->refresh();
+
+
+
+        $pagado =
+
+            $pedido->estado_pedido === 'pagado'
+
+            || in_array(
+
+                (string) ($transaccion?->estado ?? ''),
+
+                [
+
+                    'pagado',
+
+                    'pagado_academico',
+
+                ],
+
+                true
+
+            );
+
+
+
+        return response()->json([
+
+            'pagado' => $pagado,
+
+            'estado' =>
+
+                $transaccion?->estado
+
+                ?? $pedido->estado_pedido,
+
+            'mensaje' => $pagado
+
+                ? 'Pago realizado correctamente.'
+
+                : 'Esperando confirmación del pago.',
+
+            'confirmado_at' =>
+
+                $transaccion?->confirmado_at
+
+                    ?->toIso8601String(),
+
+        ]);
+
+    }
+
+
+
+
+
     public function pagarCuota2(
         Cuota $cuota
     ): Response|RedirectResponse {

@@ -193,7 +193,7 @@ class PagoFacilService
         $token = $this->getAccessToken();
 
         $data = [
-            'paymentMethod' => 4,
+            'paymentMethod' => (int) config('services.pagofacil.payment_method', 4),
             'clientName' => $this->nombreCliente($cliente),
             'documentType' => 1,
             'documentId' => (string) (
@@ -391,33 +391,138 @@ class PagoFacilService
     }
 
     private function validarRespuestaQr(
-        Response $response
-    ): array {
-        if (! $response->successful()) {
-            throw new RuntimeException(
-                'PagoFácil no pudo generar el QR.'
-            );
-        }
 
-        if (
-            $response->json('error') !== null
-            && (int) $response->json('error') !== 0
-        ) {
-            throw new RuntimeException(
-                'PagoFácil devolvió un error al generar el QR.'
-            );
-        }
+    Response $response
 
-        $values = $response->json('values');
+): array {
 
-        if (! is_array($values)) {
-            throw new RuntimeException(
-                'La respuesta de PagoFácil no tiene un formato válido.'
-            );
-        }
+    $payload = $response->json();
 
-        return $values;
+
+
+    if (! $response->successful()) {
+
+        Log::error(
+
+            'PagoFácil rechazó la solicitud generate-qr.',
+
+            [
+
+                'http_status' => $response->status(),
+
+                'content_type' =>
+
+                    $response->header('Content-Type'),
+
+                'respuesta' =>
+
+                    is_array($payload)
+
+                        ? $payload
+
+                        : Str::limit(
+
+                            $response->body(),
+
+                            2000
+
+                        ),
+
+            ]
+
+        );
+
+
+
+        throw new RuntimeException(
+
+            'PagoFácil no pudo generar el QR. HTTP '
+
+            . $response->status()
+
+        );
+
     }
+
+
+
+    if (
+
+        data_get($payload, 'error') !== null
+
+        && (int) data_get($payload, 'error') !== 0
+
+    ) {
+
+        Log::error(
+
+            'PagoFácil respondió con error al generar el QR.',
+
+            [
+
+                'http_status' => $response->status(),
+
+                'respuesta' => $payload,
+
+            ]
+
+        );
+
+
+
+        throw new RuntimeException(
+
+            (string) (
+
+                data_get($payload, 'message')
+
+                ?? data_get($payload, 'mensaje')
+
+                ?? 'PagoFácil devolvió un error al generar el QR.'
+
+            )
+
+        );
+
+    }
+
+
+
+    $values = data_get($payload, 'values');
+
+
+
+    if (! is_array($values)) {
+
+        Log::error(
+
+            'Respuesta inválida de PagoFácil al generar QR.',
+
+            [
+
+                'http_status' => $response->status(),
+
+                'respuesta' => $payload,
+
+            ]
+
+        );
+
+
+
+        throw new RuntimeException(
+
+            'La respuesta de PagoFácil no tiene un formato válido.'
+
+        );
+
+    }
+
+
+
+    return $values;
+
+}
 
     private function montoSolicitado(
         float $montoObjetivo
